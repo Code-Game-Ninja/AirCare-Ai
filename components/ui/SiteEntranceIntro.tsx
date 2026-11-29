@@ -3,321 +3,215 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 
-type IntroPhase = 'smog' | 'purify' | 'parting' | 'done';
+type MistPhase = 'inhale' | 'clear' | 'done';
 
-interface ParticleSpec {
+interface BreezeMote {
   id: number;
   xPct: number;
   yPct: number;
   size: number;
-  driftX: number;
-  driftY: number;
-  delay: number;
+  tint: string;
 }
 
-// Deterministic PM2.5 mote field (zero SSR/CSR hydration mismatch)
-const PARTICLES: ParticleSpec[] = Array.from({ length: 24 }, (_, i) => {
-  const angle = i * 2.3999632; // Golden-angle radial distribution
-  const radius = 14 + ((i * 37) % 36);
+// Deterministic pale sky & mint oxygen droplets floating softly in sunlit mist
+const BREEZE_MOTES: BreezeMote[] = Array.from({ length: 16 }, (_, i) => {
+  const angle = i * 2.3999632;
+  const radius = 16 + ((i * 29) % 30);
   return {
     id: i,
     xPct: 50 + Math.cos(angle) * radius,
-    yPct: 50 + Math.sin(angle) * (radius * 0.72),
-    size: 3 + (i % 4) * 1.5,
-    driftX: Math.cos(angle + 1.1) * 18,
-    driftY: Math.sin(angle + 0.7) * 14,
-    delay: (i % 6) * 0.035,
+    yPct: 50 + Math.sin(angle) * (radius * 0.68),
+    size: 6 + (i % 4) * 3,
+    tint: i % 2 === 0 ? 'rgba(56, 189, 248, 0.28)' : 'rgba(52, 211, 153, 0.24)',
   };
 });
 
-let introPlayedForDocumentLoad = false;
+let introShownThisLoad = false;
 
 /**
- * Atmospheric Purification Portal — custom Framer Motion site-load entrance.
- * Begins in suspended winter-smog haze, ignites the central orbital HEPA turbine
- * to sweep/purify the airshed, and parts open along a glowing clean-air horizon seam.
+ * Morning Breath — Airy, sunlit frosted-mist entrance animation matching AirCare AI's
+ * clean architectural glass & sky palette. Gently clears like fresh morning air revealing
+ * crisp sunlight and the orbital hero below.
  */
 export function SiteEntranceIntro() {
   const prefersReduced = useReducedMotion();
-  const [phase, setPhase] = useState<IntroPhase>('smog');
+  const [phase, setPhase] = useState<MistPhase>('inhale');
 
   useEffect(() => {
     let rafId = 0;
-    let tPurify = 0;
-    let tPart = 0;
-    let tDone = 0;
+    let clearTimer = 0;
+    let doneTimer = 0;
 
-    if (introPlayedForDocumentLoad) {
+    if (introShownThisLoad) {
       rafId = window.requestAnimationFrame(() => setPhase('done'));
       return () => window.cancelAnimationFrame(rafId);
     }
 
-    introPlayedForDocumentLoad = true;
+    introShownThisLoad = true;
 
     if (prefersReduced) {
-      tPart = window.setTimeout(() => setPhase('parting'), 140);
-      tDone = window.setTimeout(() => setPhase('done'), 380);
+      clearTimer = window.setTimeout(() => setPhase('clear'), 120);
+      doneTimer = window.setTimeout(() => setPhase('done'), 340);
     } else {
-      tPurify = window.setTimeout(() => setPhase('purify'), 420);
-      tPart = window.setTimeout(() => setPhase('parting'), 1080);
-      tDone = window.setTimeout(() => setPhase('done'), 1760);
+      clearTimer = window.setTimeout(() => setPhase('clear'), 680);
+      doneTimer = window.setTimeout(() => setPhase('done'), 1420);
     }
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
-      if (tPurify) window.clearTimeout(tPurify);
-      if (tPart) window.clearTimeout(tPart);
-      if (tDone) window.clearTimeout(tDone);
+      if (clearTimer) window.clearTimeout(clearTimer);
+      if (doneTimer) window.clearTimeout(doneTimer);
     };
   }, [prefersReduced]);
 
   const visible = phase !== 'done';
-  const isPurifying = phase === 'purify' || phase === 'parting';
-  const isParting = phase === 'parting';
+  const isClearing = phase === 'clear';
 
   return (
     <AnimatePresence>
       {visible && (
-        <div
+        <motion.div
+          key="aircare-morning-breath"
           aria-hidden="true"
-          className={`fixed inset-0 z-[100] overflow-hidden ${
-            isParting ? 'pointer-events-none' : 'pointer-events-auto'
+          initial={{ opacity: 1 }}
+          animate={{ opacity: isClearing ? 0 : 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: prefersReduced ? 0.22 : 0.72, ease: [0.22, 1, 0.36, 1] }}
+          className={`fixed inset-0 z-[100] flex items-center justify-center overflow-hidden ${
+            isClearing ? 'pointer-events-none' : 'pointer-events-auto'
           }`}
+          style={{
+            background:
+              'linear-gradient(135deg, rgba(244, 248, 252, 0.94) 0%, rgba(255, 255, 255, 0.90) 50%, rgba(235, 248, 245, 0.94) 100%)',
+            backdropFilter: prefersReduced ? 'blur(12px)' : isClearing ? 'blur(0px)' : 'blur(28px)',
+            WebkitBackdropFilter: prefersReduced ? 'blur(12px)' : isClearing ? 'blur(0px)' : 'blur(28px)',
+            transition: 'backdrop-filter 0.7s cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
         >
-          {/* Upper Atmospheric Dome Shutter */}
+          {/* Soft Daylight Sky & Mint Atmospheric Halo */}
           <motion.div
-            initial={{ y: '0%', opacity: 1 }}
-            animate={
-              isParting
-                ? prefersReduced
-                  ? { opacity: 0 }
-                  : { y: '-104%' }
-                : { y: '0%', opacity: 1 }
-            }
-            transition={{ duration: prefersReduced ? 0.22 : 0.68, ease: [0.77, 0, 0.175, 1] }}
-            className="absolute inset-x-0 top-0 h-1/2 overflow-hidden bg-gradient-to-b from-[#060C18] via-[#0B1728] to-[#0D1E32]"
-            style={{
-              borderBottom: isParting ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid rgba(255,255,255,0.06)',
+            animate={{
+              scale: isClearing ? 1.45 : 1,
+              opacity: isClearing ? 0 : 0.9,
             }}
-          >
-            {/* Ambient Warm Haze transitioning to Clean Sky */}
-            <motion.div
-              animate={{
-                opacity: isPurifying ? 0.95 : 0.45,
-                scale: isPurifying ? 1.12 : 1,
-              }}
-              transition={{ duration: 0.7, ease: 'easeOut' }}
-              className="absolute -bottom-32 left-1/2 -translate-x-1/2 w-[780px] h-[340px] rounded-full blur-[95px]"
-              style={{
-                background: isPurifying
-                  ? 'radial-gradient(circle, rgba(56, 189, 248, 0.34), rgba(16, 185, 129, 0.18), transparent 70%)'
-                  : 'radial-gradient(circle, rgba(245, 158, 11, 0.22), rgba(51, 65, 85, 0.2), transparent 70%)',
-              }}
-            />
-          </motion.div>
-
-          {/* Lower Earth & Skyline Shutter */}
-          <motion.div
-            initial={{ y: '0%', opacity: 1 }}
-            animate={
-              isParting
-                ? prefersReduced
-                  ? { opacity: 0 }
-                  : { y: '104%' }
-                : { y: '0%', opacity: 1 }
-            }
-            transition={{ duration: prefersReduced ? 0.22 : 0.68, ease: [0.77, 0, 0.175, 1] }}
-            className="absolute inset-x-0 bottom-0 h-1/2 overflow-hidden bg-gradient-to-t from-[#040811] via-[#091423] to-[#0D1E32]"
+            transition={{ duration: 0.72, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute inset-0 pointer-events-none"
             style={{
-              borderTop: isParting ? '1px solid rgba(52, 211, 153, 0.45)' : '1px solid rgba(255,255,255,0.04)',
+              background:
+                'radial-gradient(circle at 35% 30%, rgba(186, 230, 253, 0.55), transparent 55%), radial-gradient(circle at 68% 68%, rgba(167, 243, 208, 0.45), transparent 55%)',
             }}
-          >
-            <motion.div
-              animate={{ opacity: isPurifying ? 0.9 : 0.35 }}
-              transition={{ duration: 0.65 }}
-              className="absolute -top-32 left-1/2 -translate-x-1/2 w-[720px] h-[320px] rounded-full blur-[95px]"
-              style={{
-                background:
-                  'radial-gradient(circle, rgba(16, 185, 129, 0.28), rgba(56, 189, 248, 0.12), transparent 70%)',
-              }}
-            />
-          </motion.div>
+          />
 
-          {/* Suspended PM2.5 Particulate Field -> Vacuumed & Purified Inward */}
+          {/* Soft Buoyant Clean-Air Droplets */}
           {!prefersReduced && (
-            <motion.div
-              animate={{ opacity: isParting ? 0 : 1 }}
-              transition={{ duration: 0.25 }}
-              className="absolute inset-0 pointer-events-none"
-            >
-              {PARTICLES.map((p) => (
+            <div className="absolute inset-0 pointer-events-none">
+              {BREEZE_MOTES.map((m) => (
                 <motion.span
-                  key={p.id}
+                  key={m.id}
                   initial={{
-                    left: `${p.xPct}%`,
-                    top: `${p.yPct}%`,
-                    scale: 0.9,
-                    opacity: 0.72,
-                    backgroundColor: '#F59E0B',
+                    left: `${m.xPct}%`,
+                    top: `${m.yPct}%`,
+                    scale: 0.6,
+                    opacity: 0,
                   }}
                   animate={
-                    isPurifying
+                    isClearing
                       ? {
-                          left: '50%',
-                          top: '50%',
-                          scale: 0,
+                          y: -48,
+                          scale: 1.5,
                           opacity: 0,
-                          backgroundColor: '#38BDF8',
                         }
                       : {
-                          x: [0, p.driftX, -p.driftX * 0.5],
-                          y: [0, p.driftY, -p.driftY * 0.5],
-                          opacity: [0.35, 0.8, 0.55],
+                          y: [-8, 6],
+                          scale: 1,
+                          opacity: 0.85,
                         }
                   }
                   transition={
-                    isPurifying
-                      ? { duration: 0.58, delay: p.delay, ease: [0.32, 0, 0.15, 1] }
-                      : { duration: 2.2, repeat: Infinity, repeatType: 'mirror', ease: 'easeInOut' }
+                    isClearing
+                      ? { duration: 0.65, ease: [0.16, 1, 0.3, 1] }
+                      : { duration: 0.68, ease: 'easeOut' }
                   }
                   style={{
                     position: 'absolute',
-                    width: p.size,
-                    height: p.size,
+                    width: m.size,
+                    height: m.size,
                     borderRadius: '9999px',
-                    boxShadow: isPurifying
-                      ? '0 0 12px rgba(56, 189, 248, 0.9)'
-                      : '0 0 10px rgba(245, 158, 11, 0.65)',
+                    backgroundColor: m.tint,
+                    filter: 'blur(1px)',
                   }}
                 />
               ))}
-            </motion.div>
-          )}
-
-          {/* Expanding Purification Shockwave Ring */}
-          {!prefersReduced && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <motion.div
-                initial={{ scale: 0.4, opacity: 0 }}
-                animate={
-                  isPurifying
-                    ? { scale: 6.2, opacity: [0, 0.7, 0] }
-                    : { scale: 0.4, opacity: 0 }
-                }
-                transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
-                className="w-28 h-28 rounded-full border-2 border-sky-400/70 shadow-[0_0_50px_rgba(56,189,248,0.5)]"
-              />
             </div>
           )}
 
-          {/* Luminous Horizon Seam Sweep Before Split */}
-          {!prefersReduced && (
-            <motion.div
-              initial={{ scaleX: 0, opacity: 0 }}
-              animate={
-                isParting
-                  ? { scaleX: 1, opacity: 0 }
-                  : isPurifying
-                    ? { scaleX: 1, opacity: 1 }
-                    : { scaleX: 0.12, opacity: 0.35 }
-              }
-              transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute top-1/2 inset-x-0 -translate-y-1/2 h-[2px] origin-center bg-gradient-to-r from-transparent via-sky-300 to-transparent shadow-[0_0_24px_rgba(56,189,248,0.85)]"
-            />
-          )}
-
-          {/* Center Orbital HEPA Airshed Core & Kinetic Wordmark */}
-          <motion.div
-            animate={
-              isParting
-                ? { opacity: 0, scale: prefersReduced ? 1 : 1.08 }
-                : { opacity: 1, scale: 1 }
-            }
-            transition={{ duration: 0.3, ease: 'easeIn' }}
-            className="relative z-10 flex h-full flex-col items-center justify-center text-center px-6 pointer-events-none"
-          >
-            {/* Dual Counter-Rotating Orbital HEPA Rings */}
-            <div className="relative mb-6 flex items-center justify-center">
+          {/* Expanding Orbital Breath Halo & Glass Identity Centerpiece */}
+          <div className="relative z-10 flex flex-col items-center text-center px-6 pointer-events-none">
+            <div className="relative mb-5 flex items-center justify-center">
+              {/* Outer Delicate Dashed Orbital Halo (Expands Outward as Mist Clears) */}
               {!prefersReduced && (
                 <>
                   <motion.div
-                    initial={{ rotate: 0, scale: 0.7, opacity: 0 }}
-                    animate={{
-                      rotate: isPurifying ? 180 : 35,
-                      scale: isPurifying ? 1.08 : 0.96,
-                      opacity: 0.85,
-                      borderColor: isPurifying ? 'rgba(56,189,248,0.75)' : 'rgba(245,158,11,0.45)',
-                    }}
-                    transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
-                    className="w-28 h-28 rounded-full border border-dashed"
+                    initial={{ scale: 0.72, opacity: 0, rotate: -16 }}
+                    animate={
+                      isClearing
+                        ? { scale: 5.2, opacity: 0, rotate: 24 }
+                        : { scale: 1, opacity: 1, rotate: 0 }
+                    }
+                    transition={{ duration: 0.74, ease: [0.16, 1, 0.3, 1] }}
+                    className="w-32 h-32 rounded-full border border-dashed border-sky-500/45 bg-white/30 backdrop-blur-md shadow-[0_12px_40px_-10px_rgba(56,189,248,0.22)]"
                   />
                   <motion.div
-                    initial={{ rotate: 0, scale: 0.82, opacity: 0 }}
-                    animate={{
-                      rotate: isPurifying ? -120 : -20,
-                      scale: 1,
-                      opacity: 0.75,
-                    }}
-                    transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute w-20 h-20 rounded-full border border-emerald-400/50"
+                    initial={{ scale: 0.8, opacity: 0 }}
+                    animate={
+                      isClearing
+                        ? { scale: 3.6, opacity: 0 }
+                        : { scale: 1.06, opacity: 0.6 }
+                    }
+                    transition={{ duration: 0.68, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute w-24 h-24 rounded-full border border-emerald-400/35"
                   />
                 </>
               )}
 
+              {/* Crisp Frosted Emblem */}
               <motion.div
-                initial={prefersReduced ? { opacity: 0 } : { scale: 0.4, opacity: 0 }}
+                initial={prefersReduced ? { opacity: 0 } : { scale: 0.55, opacity: 0 }}
                 animate={
-                  prefersReduced
-                    ? { opacity: 1 }
-                    : {
-                        scale: isPurifying ? 1.06 : 1,
-                        opacity: 1,
-                      }
+                  isClearing
+                    ? { scale: 1.15, opacity: 0 }
+                    : { scale: 1, opacity: 1 }
                 }
-                transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                className="absolute w-12 h-12 rounded-full bg-gradient-to-br from-sky-400 via-cyan-300 to-emerald-400 shadow-[0_0_44px_rgba(56,189,248,0.7)] flex items-center justify-center"
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute w-14 h-14 rounded-full bg-white/95 border border-white shadow-[0_14px_34px_-6px_rgba(14,165,233,0.28)] flex items-center justify-center"
               >
-                <span className="w-3.5 h-3.5 rounded-full bg-slate-950" />
+                <span className="w-5 h-5 rounded-full bg-gradient-to-br from-sky-400 to-emerald-400 shadow-xs" />
               </motion.div>
             </div>
 
-            {/* Live Purification Status Pill */}
+            {/* Frosted AirCare Pill */}
             <motion.div
-              animate={{
-                color: isPurifying ? '#7DD3FC' : '#FCD34D',
-              }}
-              transition={{ duration: 0.35 }}
-              className="mb-2.5 text-[11px] font-mono tracking-[0.22em] uppercase"
+              initial={{ opacity: 0, y: 12 }}
+              animate={isClearing ? { opacity: 0, y: -8 } : { opacity: 1, y: 0 }}
+              transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+              className="flex flex-col items-center gap-1.5"
             >
-              {isPurifying ? 'Airshed Purified · Clean Corridor Clear' : 'Filtering PM2.5 Particulate Field...'}
-            </motion.div>
-
-            {/* Masked Brand Wordmark Reveal */}
-            <div className="overflow-hidden mb-1.5">
-              <motion.div
-                initial={prefersReduced ? { opacity: 0 } : { y: '105%', opacity: 0 }}
-                animate={prefersReduced ? { opacity: 1 } : { y: '0%', opacity: 1 }}
-                transition={{ duration: 0.52, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-                className="text-3xl sm:text-5xl font-semibold tracking-tight text-white"
+              <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/85 border border-slate-200/80 shadow-xs text-[11px] font-mono font-semibold uppercase tracking-[0.18em] text-sky-600">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Live Atmospheric Clarity
+              </span>
+              <div
+                className="text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 mt-1"
                 style={{ fontFamily: 'var(--font-display), sans-serif' }}
               >
                 AirCare AI
-              </motion.div>
-            </div>
-
-            {/* Tagline */}
-            <div className="overflow-hidden">
-              <motion.p
-                initial={prefersReduced ? { opacity: 0 } : { y: '100%', opacity: 0 }}
-                animate={prefersReduced ? { opacity: 1 } : { y: '0%', opacity: 1 }}
-                transition={{ duration: 0.48, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="text-xs sm:text-sm font-medium tracking-wide text-slate-300"
-              >
-                Breathe Better. Live Smarter.
-              </motion.p>
-            </div>
-          </motion.div>
-        </div>
+              </div>
+              <p className="text-xs sm:text-sm font-medium text-slate-500">
+                Breathe Better · Live Smarter
+              </p>
+            </motion.div>
+          </div>
+        </motion.div>
       )}
     </AnimatePresence>
   );
