@@ -160,19 +160,20 @@ const AnimatedBackdrop: React.FC<{ dark?: boolean; beatReactive?: boolean }> = (
 };
 
 /* ============================================================================
- * ACT 1 (0 - 120 frames / Bars 1-2 / 0 - 4s): MORNING BREATH FROSTED MIST + HERO
+ * ACT 1 (0 - 120 frames / Bars 1-2 / 0 - 4s): PURE NAME CINEMATIC BREATH + HERO
  * ============================================================================ */
-const BREEZE_DROPLETS = Array.from({ length: 16 }, (_, i) => {
-  const angle = i * 2.3999632;
-  const radius = 16 + ((i * 29) % 30);
-  return {
-    id: i,
-    xPct: 50 + Math.cos(angle) * radius,
-    yPct: 50 + Math.sin(angle) * (radius * 0.68),
-    size: 8 + (i % 4) * 4,
-    tint: i % 2 === 0 ? 'rgba(56, 189, 248, 0.34)' : 'rgba(52, 211, 153, 0.28)',
-  };
-});
+const INTRO_LETTERS = [
+  { char: 'A', accent: false },
+  { char: 'i', accent: false },
+  { char: 'r', accent: false },
+  { char: 'C', accent: false },
+  { char: 'a', accent: false },
+  { char: 'r', accent: false },
+  { char: 'e', accent: false },
+  { char: '\u00A0', accent: false },
+  { char: 'A', accent: true },
+  { char: 'I', accent: true },
+];
 
 const ActHook: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
   const frame = useCurrentFrame();
@@ -185,18 +186,21 @@ const ActHook: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
   const shake = decayShake(frame, 14, 4);
   const exitWhip = tween(frame, { start: 106, duration: 14, from: 0, to: -1920, ease: 'power3InOut' });
 
-  // Light Frosted Mist Clearing into Sunlit Hero (0..42: inhale mist; 42..72: orbital halo expands & mist de-blurs!)
-  const clearP = tween(frame, { start: 42, duration: 30, from: 0, to: 1, ease: 'power3InOut' });
-  const haloScale = interpolate(clearP, [0, 1], [1, 5.4], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-  const ringRotate = interpolate(frame, [0, 72], [-14, 24], { extrapolateRight: 'clamp' });
-  const mistBlur = Math.max(0, Math.round((1 - clearP) * 26));
-  const mistOp = 1 - clearP;
+  // Pure Typographic Optical Breath & De-Blur (0..44: condense into focus; 44..72: exhale spread out into hero)
+  const exhaleP = tween(frame, { start: 44, duration: 26, from: 0, to: 1, ease: 'power3InOut' });
+  const mistOp = 1 - exhaleP;
+  const lineScaleX = tween(frame, { start: 16, duration: 22, from: 0, to: 1, ease: 'power3Out' });
+  const trackingPx = interpolate(frame, [10, 40, 44, 70], [18, -3, -3, 14], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+    easing: eases.power3Out,
+  });
 
   return (
     <AbsoluteFill style={{ transform: `translateX(${exitWhip + shake.x}px) translateY(${shake.y}px)` }}>
       <AnimatedBackdrop />
 
-      {/* Top Kinetic Eyebrow (Dark Slate on Airy Daylight Canvas) */}
+      {/* Top Kinetic Eyebrow */}
       <div
         style={{
           position: 'absolute',
@@ -250,7 +254,7 @@ const ActHook: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
         />
       </div>
 
-      {/* 3D Perspective Browser Stage + Light Morning Breath Mist Clearing */}
+      {/* 3D Perspective Browser Stage + Pure Typographic AirCare AI Entrance */}
       <div
         style={{
           position: 'absolute',
@@ -269,130 +273,94 @@ const ActHook: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
                 width: FRAME_W,
                 height: FRAME_H,
                 objectFit: 'cover',
-                transform: `scale(${tween(frame, { start: 42, duration: 34, from: 1.06, to: 1, ease: 'power3Out' })})`,
+                transform: `scale(${tween(frame, { start: 44, duration: 32, from: 1.06, to: 1, ease: 'power3Out' })})`,
               }}
             />
 
-            {/* Airy Daylight Frosted Mist Clearing Into Crisp Sky */}
+            {/* Pure Typographic Optical Breath Overlay (Zero Logos/Circles) */}
             {mistOp > 0.01 && (
               <div
                 style={{
                   position: 'absolute',
                   inset: 0,
                   background:
-                    'linear-gradient(135deg, rgba(244, 248, 252, 0.94) 0%, rgba(255, 255, 255, 0.90) 50%, rgba(235, 248, 245, 0.94) 100%)',
-                  backdropFilter: `blur(${mistBlur}px)`,
+                    'linear-gradient(135deg, rgba(244, 248, 252, 0.96) 0%, rgba(255, 255, 255, 0.92) 52%, rgba(235, 248, 245, 0.96) 100%)',
+                  backdropFilter: `blur(${Math.round((1 - exhaleP) * 24)}px)`,
                   opacity: mistOp,
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 18,
                   zIndex: 12,
                 }}
               >
-                {/* Soft Buoyant Clean-Air Droplets */}
-                {BREEZE_DROPLETS.map((m) => (
-                  <div
-                    key={m.id}
-                    style={{
-                      position: 'absolute',
-                      left: `${m.xPct}%`,
-                      top: `${m.yPct}%`,
-                      width: m.size,
-                      height: m.size,
-                      borderRadius: '50%',
-                      backgroundColor: m.tint,
-                      transform: `translate(-50%, ${-clearP * 55}px) scale(${1 + clearP * 0.6})`,
-                      opacity: Math.max(0, 1 - clearP * 1.25),
-                    }}
-                  />
-                ))}
-
-                {/* Delicate Dashed Orbital Halo Expanding Outward */}
                 <div
                   style={{
-                    width: 140,
-                    height: 140,
-                    borderRadius: '50%',
-                    border: '1.5px dashed rgba(14, 165, 233, 0.5)',
-                    background: 'rgba(255,255,255,0.45)',
                     display: 'flex',
-                    alignItems: 'center',
+                    alignItems: 'baseline',
                     justifyContent: 'center',
-                    transform: `scale(${haloScale}) rotate(${ringRotate}deg)`,
-                    boxShadow: '0 14px 44px rgba(56, 189, 248, 0.2)',
+                    fontFamily: DEMO_THEME.fontDisplay,
+                    fontSize: 108,
+                    fontWeight: 700,
+                    lineHeight: 1,
+                    letterSpacing: `${trackingPx}px`,
+                    transform: `translateY(${exhaleP * -16}px) scale(${1 + exhaleP * 0.06})`,
+                    filter: `blur(${exhaleP * 8}px)`,
+                    opacity: Math.max(0, 1 - exhaleP * 1.15),
                   }}
                 >
-                  <div
-                    style={{
-                      width: 62,
-                      height: 62,
-                      borderRadius: '50%',
-                      background: '#FFFFFF',
-                      boxShadow: '0 10px 28px rgba(14, 165, 233, 0.25)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: '50%',
-                        background: 'linear-gradient(135deg, #38BDF8, #34D399)',
-                      }}
-                    />
-                  </div>
+                  {INTRO_LETTERS.map((item, idx) => {
+                    const dist = Math.abs(idx - (INTRO_LETTERS.length - 1) / 2);
+                    const lp = tween(frame, {
+                      start: 10 + Math.round(dist * 1.6),
+                      duration: 16,
+                      from: 0,
+                      to: 1,
+                      ease: 'power3Out',
+                    });
+                    return (
+                      <span
+                        key={`${item.char}-${idx}`}
+                        style={{
+                          opacity: lp,
+                          transform: `translateY(${(1 - lp) * 22}px)`,
+                          filter: `blur(${(1 - lp) * 10}px)`,
+                          color: item.accent ? '#0EA5E9' : '#0F172A',
+                        }}
+                      >
+                        {item.char}
+                      </span>
+                    );
+                  })}
                 </div>
 
+                {/* Hairline Horizon Rule */}
                 <div
                   style={{
-                    transform: `translateY(${clearP * -10}px)`,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 6,
-                    opacity: Math.max(0, 1 - clearP * 1.35),
+                    marginTop: 24,
+                    width: 260,
+                    height: 2,
+                    background: 'linear-gradient(90deg, transparent, rgba(14, 165, 233, 0.7), transparent)',
+                    transform: `scaleX(${lineScaleX * (1 + exhaleP * 0.35)})`,
+                    opacity: Math.max(0, 0.9 - exhaleP * 1.25),
+                  }}
+                />
+
+                {/* Subtitle */}
+                <div
+                  style={{
+                    marginTop: 14,
+                    fontFamily: DEMO_THEME.fontMono,
+                    fontSize: 15,
+                    fontWeight: 600,
+                    letterSpacing: '0.26em',
+                    color: '#64748B',
+                    textTransform: 'uppercase',
+                    opacity: Math.max(0, tween(frame, { start: 20, duration: 14 }) - exhaleP * 1.3),
+                    transform: `translateY(${exhaleP * -8}px)`,
                   }}
                 >
-                  <span
-                    style={{
-                      padding: '4px 14px',
-                      borderRadius: 999,
-                      background: 'rgba(255, 255, 255, 0.9)',
-                      border: '1px solid rgba(226, 232, 240, 0.9)',
-                      fontFamily: DEMO_THEME.fontMono,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      letterSpacing: '0.16em',
-                      color: '#0284C7',
-                    }}
-                  >
-                    LIVE ATMOSPHERIC CLARITY
-                  </span>
-                  <div
-                    style={{
-                      fontFamily: DEMO_THEME.fontDisplay,
-                      fontSize: 44,
-                      fontWeight: 700,
-                      color: '#0F172A',
-                      letterSpacing: '-0.025em',
-                    }}
-                  >
-                    AirCare AI
-                  </div>
-                  <div
-                    style={{
-                      fontFamily: DEMO_THEME.fontSans,
-                      fontSize: 16,
-                      fontWeight: 500,
-                      color: '#64748B',
-                    }}
-                  >
-                    Breathe Better · Live Smarter
-                  </div>
+                  BREATHE BETTER · LIVE SMARTER
                 </div>
               </div>
             )}

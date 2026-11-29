@@ -3,43 +3,35 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 
-type MistPhase = 'inhale' | 'clear' | 'done';
+type IntroPhase = 'inhale' | 'exhale' | 'done';
 
-interface BreezeMote {
-  id: number;
-  xPct: number;
-  yPct: number;
-  size: number;
-  tint: string;
-}
-
-// Deterministic pale sky & mint oxygen droplets floating softly in sunlit mist
-const BREEZE_MOTES: BreezeMote[] = Array.from({ length: 16 }, (_, i) => {
-  const angle = i * 2.3999632;
-  const radius = 16 + ((i * 29) % 30);
-  return {
-    id: i,
-    xPct: 50 + Math.cos(angle) * radius,
-    yPct: 50 + Math.sin(angle) * (radius * 0.68),
-    size: 6 + (i % 4) * 3,
-    tint: i % 2 === 0 ? 'rgba(56, 189, 248, 0.28)' : 'rgba(52, 211, 153, 0.24)',
-  };
-});
+const BRAND_LETTERS = [
+  { char: 'A', accent: false },
+  { char: 'i', accent: false },
+  { char: 'r', accent: false },
+  { char: 'C', accent: false },
+  { char: 'a', accent: false },
+  { char: 'r', accent: false },
+  { char: 'e', accent: false },
+  { char: '\u00A0', accent: false },
+  { char: 'A', accent: true },
+  { char: 'I', accent: true },
+];
 
 let introShownThisLoad = false;
 
 /**
- * Morning Breath — Airy, sunlit frosted-mist entrance animation matching AirCare AI's
- * clean architectural glass & sky palette. Gently clears like fresh morning air revealing
- * crisp sunlight and the orbital hero below.
+ * Pure Cinematic Typography Entrance — optical letterform focus de-blur & tracking
+ * breath over airy frosted morning mist. Zero logos or icons; only pure AirCare AI
+ * typography breathing smoothly into the sunlit hero below.
  */
 export function SiteEntranceIntro() {
   const prefersReduced = useReducedMotion();
-  const [phase, setPhase] = useState<MistPhase>('inhale');
+  const [phase, setPhase] = useState<IntroPhase>('inhale');
 
   useEffect(() => {
     let rafId = 0;
-    let clearTimer = 0;
+    let exhaleTimer = 0;
     let doneTimer = 0;
 
     if (introShownThisLoad) {
@@ -50,166 +42,139 @@ export function SiteEntranceIntro() {
     introShownThisLoad = true;
 
     if (prefersReduced) {
-      clearTimer = window.setTimeout(() => setPhase('clear'), 120);
-      doneTimer = window.setTimeout(() => setPhase('done'), 340);
+      exhaleTimer = window.setTimeout(() => setPhase('exhale'), 140);
+      doneTimer = window.setTimeout(() => setPhase('done'), 360);
     } else {
-      clearTimer = window.setTimeout(() => setPhase('clear'), 680);
-      doneTimer = window.setTimeout(() => setPhase('done'), 1420);
+      exhaleTimer = window.setTimeout(() => setPhase('exhale'), 760);
+      doneTimer = window.setTimeout(() => setPhase('done'), 1460);
     }
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
-      if (clearTimer) window.clearTimeout(clearTimer);
+      if (exhaleTimer) window.clearTimeout(exhaleTimer);
       if (doneTimer) window.clearTimeout(doneTimer);
     };
   }, [prefersReduced]);
 
   const visible = phase !== 'done';
-  const isClearing = phase === 'clear';
+  const isExhaling = phase === 'exhale';
 
   return (
     <AnimatePresence>
       {visible && (
         <motion.div
-          key="aircare-morning-breath"
+          key="aircare-cinematic-type-intro"
           aria-hidden="true"
           initial={{ opacity: 1 }}
-          animate={{ opacity: isClearing ? 0 : 1 }}
+          animate={{ opacity: isExhaling ? 0 : 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: prefersReduced ? 0.22 : 0.72, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: prefersReduced ? 0.22 : 0.68, ease: [0.22, 1, 0.36, 1] }}
           className={`fixed inset-0 z-[100] flex items-center justify-center overflow-hidden ${
-            isClearing ? 'pointer-events-none' : 'pointer-events-auto'
+            isExhaling ? 'pointer-events-none' : 'pointer-events-auto'
           }`}
           style={{
             background:
-              'linear-gradient(135deg, rgba(244, 248, 252, 0.94) 0%, rgba(255, 255, 255, 0.90) 50%, rgba(235, 248, 245, 0.94) 100%)',
-            backdropFilter: prefersReduced ? 'blur(12px)' : isClearing ? 'blur(0px)' : 'blur(28px)',
-            WebkitBackdropFilter: prefersReduced ? 'blur(12px)' : isClearing ? 'blur(0px)' : 'blur(28px)',
-            transition: 'backdrop-filter 0.7s cubic-bezier(0.22, 1, 0.36, 1)',
+              'linear-gradient(135deg, rgba(244, 248, 252, 0.96) 0%, rgba(255, 255, 255, 0.92) 52%, rgba(235, 248, 245, 0.96) 100%)',
+            backdropFilter: prefersReduced ? 'blur(10px)' : isExhaling ? 'blur(0px)' : 'blur(26px)',
+            WebkitBackdropFilter: prefersReduced ? 'blur(10px)' : isExhaling ? 'blur(0px)' : 'blur(26px)',
+            transition: 'backdrop-filter 0.68s cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
-          {/* Soft Daylight Sky & Mint Atmospheric Halo */}
+          {/* Soft Sunlit Sky & Mint Atmospheric Diffusion */}
           <motion.div
             animate={{
-              scale: isClearing ? 1.45 : 1,
-              opacity: isClearing ? 0 : 0.9,
+              scale: isExhaling ? 1.35 : 1,
+              opacity: isExhaling ? 0 : 0.95,
             }}
-            transition={{ duration: 0.72, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                'radial-gradient(circle at 35% 30%, rgba(186, 230, 253, 0.55), transparent 55%), radial-gradient(circle at 68% 68%, rgba(167, 243, 208, 0.45), transparent 55%)',
+                'radial-gradient(circle at 28% 28%, rgba(186, 230, 253, 0.55), transparent 55%), radial-gradient(circle at 72% 72%, rgba(167, 243, 208, 0.45), transparent 55%)',
             }}
           />
 
-          {/* Soft Buoyant Clean-Air Droplets */}
-          {!prefersReduced && (
-            <div className="absolute inset-0 pointer-events-none">
-              {BREEZE_MOTES.map((m) => (
-                <motion.span
-                  key={m.id}
-                  initial={{
-                    left: `${m.xPct}%`,
-                    top: `${m.yPct}%`,
-                    scale: 0.6,
-                    opacity: 0,
-                  }}
-                  animate={
-                    isClearing
-                      ? {
-                          y: -48,
-                          scale: 1.5,
-                          opacity: 0,
-                        }
-                      : {
-                          y: [-8, 6],
-                          scale: 1,
-                          opacity: 0.85,
-                        }
-                  }
-                  transition={
-                    isClearing
-                      ? { duration: 0.65, ease: [0.16, 1, 0.3, 1] }
-                      : { duration: 0.68, ease: 'easeOut' }
-                  }
-                  style={{
-                    position: 'absolute',
-                    width: m.size,
-                    height: m.size,
-                    borderRadius: '9999px',
-                    backgroundColor: m.tint,
-                    filter: 'blur(1px)',
-                  }}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* Expanding Orbital Breath Halo & Glass Identity Centerpiece */}
-          <div className="relative z-10 flex flex-col items-center text-center px-6 pointer-events-none">
-            <div className="relative mb-5 flex items-center justify-center">
-              {/* Outer Delicate Dashed Orbital Halo (Expands Outward as Mist Clears) */}
-              {!prefersReduced && (
-                <>
-                  <motion.div
-                    initial={{ scale: 0.72, opacity: 0, rotate: -16 }}
-                    animate={
-                      isClearing
-                        ? { scale: 5.2, opacity: 0, rotate: 24 }
-                        : { scale: 1, opacity: 1, rotate: 0 }
-                    }
-                    transition={{ duration: 0.74, ease: [0.16, 1, 0.3, 1] }}
-                    className="w-32 h-32 rounded-full border border-dashed border-sky-500/45 bg-white/30 backdrop-blur-md shadow-[0_12px_40px_-10px_rgba(56,189,248,0.22)]"
-                  />
-                  <motion.div
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={
-                      isClearing
-                        ? { scale: 3.6, opacity: 0 }
-                        : { scale: 1.06, opacity: 0.6 }
-                    }
-                    transition={{ duration: 0.68, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute w-24 h-24 rounded-full border border-emerald-400/35"
-                  />
-                </>
-              )}
-
-              {/* Crisp Frosted Emblem */}
-              <motion.div
-                initial={prefersReduced ? { opacity: 0 } : { scale: 0.55, opacity: 0 }}
-                animate={
-                  isClearing
-                    ? { scale: 1.15, opacity: 0 }
-                    : { scale: 1, opacity: 1 }
-                }
-                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute w-14 h-14 rounded-full bg-white/95 border border-white shadow-[0_14px_34px_-6px_rgba(14,165,233,0.28)] flex items-center justify-center"
-              >
-                <span className="w-5 h-5 rounded-full bg-gradient-to-br from-sky-400 to-emerald-400 shadow-xs" />
-              </motion.div>
-            </div>
-
-            {/* Frosted AirCare Pill */}
+          {/* Center Pure Editorial Name Effect */}
+          <div className="relative z-10 flex flex-col items-center text-center px-6 pointer-events-none select-none">
+            {/* Optical Tracking & Center-Out Character De-Blur */}
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={isClearing ? { opacity: 0, y: -8 } : { opacity: 1, y: 0 }}
-              transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-col items-center gap-1.5"
+              initial={prefersReduced ? { opacity: 0 } : { letterSpacing: '0.24em', scale: 0.96 }}
+              animate={
+                isExhaling
+                  ? prefersReduced
+                    ? { opacity: 0 }
+                    : { letterSpacing: '0.16em', scale: 1.05, y: -10, opacity: 0, filter: 'blur(8px)' }
+                  : prefersReduced
+                    ? { opacity: 1 }
+                    : { letterSpacing: '-0.03em', scale: 1, y: 0, opacity: 1, filter: 'blur(0px)' }
+              }
+              transition={{ duration: 0.66, ease: [0.16, 1, 0.3, 1] }}
+              className="flex items-baseline justify-center font-semibold leading-none"
+              style={{
+                fontFamily: 'var(--font-display), sans-serif',
+                fontSize: 'clamp(3.1rem, 8.5vw, 6.2rem)',
+              }}
             >
-              <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/85 border border-slate-200/80 shadow-xs text-[11px] font-mono font-semibold uppercase tracking-[0.18em] text-sky-600">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Live Atmospheric Clarity
-              </span>
-              <div
-                className="text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 mt-1"
-                style={{ fontFamily: 'var(--font-display), sans-serif' }}
-              >
-                AirCare AI
-              </div>
-              <p className="text-xs sm:text-sm font-medium text-slate-500">
-                Breathe Better · Live Smarter
-              </p>
+              {BRAND_LETTERS.map((item, idx) => {
+                const centerDist = Math.abs(idx - (BRAND_LETTERS.length - 1) / 2);
+                const delay = prefersReduced ? 0 : centerDist * 0.035;
+                return (
+                  <motion.span
+                    key={`${item.char}-${idx}`}
+                    initial={
+                      prefersReduced
+                        ? { opacity: 0 }
+                        : { opacity: 0, y: 24, filter: 'blur(12px)' }
+                    }
+                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    transition={{
+                      duration: prefersReduced ? 0.16 : 0.52,
+                      delay,
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                    className={
+                      item.accent
+                        ? 'bg-gradient-to-br from-sky-500 to-emerald-500 bg-clip-text text-transparent'
+                        : 'text-slate-900'
+                    }
+                  >
+                    {item.char}
+                  </motion.span>
+                );
+              })}
             </motion.div>
+
+            {/* Whisper-Thin Luminous Hairline Sweep */}
+            {!prefersReduced && (
+              <motion.div
+                initial={{ scaleX: 0, opacity: 0 }}
+                animate={
+                  isExhaling
+                    ? { scaleX: 1.3, opacity: 0 }
+                    : { scaleX: 1, opacity: 0.85 }
+                }
+                transition={{ duration: 0.52, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                className="mt-5 h-[1.5px] w-48 sm:w-64 origin-center bg-gradient-to-r from-transparent via-sky-500/65 to-transparent"
+              />
+            )}
+
+            {/* Condensed Subtitle Mask */}
+            <div className="overflow-hidden mt-3.5">
+              <motion.p
+                initial={prefersReduced ? { opacity: 0 } : { y: '100%', opacity: 0, letterSpacing: '0.32em' }}
+                animate={
+                  isExhaling
+                    ? { opacity: 0, y: -6 }
+                    : prefersReduced
+                      ? { opacity: 1 }
+                      : { y: '0%', opacity: 1, letterSpacing: '0.24em' }
+                }
+                transition={{ duration: 0.48, delay: prefersReduced ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+                className="text-[11px] sm:text-xs font-mono uppercase text-slate-500"
+              >
+                Breathe Better · Live Smarter
+              </motion.p>
+            </div>
           </div>
         </motion.div>
       )}
