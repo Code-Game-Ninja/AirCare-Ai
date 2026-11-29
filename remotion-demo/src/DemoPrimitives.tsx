@@ -283,6 +283,115 @@ export const Spotlight: React.FC<{
   );
 };
 
+export const FloatingMetricPill: React.FC<{
+  badge: string;
+  title: string;
+  startFrame: number;
+  endFrame: number;
+  position?: { top?: number; bottom?: number; left?: number; right?: number };
+  accent?: string;
+}> = ({ badge, title, startFrame, endFrame, position = { top: 96, right: 64 }, accent = '#34D399' }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  if (frame < startFrame || frame > endFrame) return null;
+
+  const pop = spring({
+    frame: Math.max(0, frame - startFrame),
+    fps,
+    config: { damping: 16, stiffness: 220 },
+  });
+  const outP = tween(frame, {
+    start: endFrame - 10,
+    duration: 10,
+    from: 1,
+    to: 0,
+    ease: 'power2In',
+  });
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        ...position,
+        zIndex: 62,
+        opacity: pop * outP,
+        transform: `translateY(${(1 - pop) * 18}px) scale(${0.92 + 0.08 * pop})`,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        background: 'rgba(10, 17, 32, 0.90)',
+        backdropFilter: 'blur(18px)',
+        border: `1px solid ${accent}55`,
+        borderRadius: 16,
+        padding: '10px 18px',
+        boxShadow: `0 18px 44px rgba(2, 6, 23, 0.42), 0 0 24px ${accent}22`,
+      }}
+    >
+      <span
+        style={{
+          width: 8,
+          height: 8,
+          borderRadius: '50%',
+          background: accent,
+          boxShadow: `0 0 10px ${accent}`,
+        }}
+      />
+      <span
+        style={{
+          fontFamily: DEMO_THEME.fontMono,
+          fontSize: 12,
+          fontWeight: 700,
+          letterSpacing: '0.07em',
+          color: accent,
+          textTransform: 'uppercase',
+        }}
+      >
+        {badge}
+      </span>
+      <span
+        style={{
+          fontFamily: DEMO_THEME.fontSans,
+          fontSize: 15,
+          fontWeight: 600,
+          color: '#F8FAFC',
+        }}
+      >
+        {title}
+      </span>
+    </div>
+  );
+};
+
+export const BeatProgressBar: React.FC = () => {
+  const frame = useCurrentFrame();
+  const { durationInFrames } = useVideoConfig();
+  const pct = Math.min(100, (frame / durationInFrames) * 100);
+  const beatGlow = Math.exp(-((frame % 15) / 5));
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        height: 4,
+        background: 'rgba(255, 255, 255, 0.08)',
+        zIndex: 80,
+      }}
+    >
+      <div
+        style={{
+          width: `${pct}%`,
+          height: '100%',
+          background: 'linear-gradient(90deg, #38BDF8 0%, #34D399 55%, #A78BFA 100%)',
+          boxShadow: `0 0 ${10 + beatGlow * 14}px rgba(56, 189, 248, ${0.45 + beatGlow * 0.45})`,
+        }}
+      />
+    </div>
+  );
+};
+
 export const LowerThirdCallout: React.FC<{
   tag: string;
   title: string;
