@@ -1,0 +1,10 @@
+{
+  "name": "AirCare AI — Breathe Better. Live Smarter.",
+  "description": "GenAI-powered air quality, winter smog, and sustainable lifestyle assistant with automatic API orchestration, Indian CPCB National AQI analytics, indoor air protection, and environmental impact tracking.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
