@@ -160,22 +160,41 @@ const AnimatedBackdrop: React.FC<{ dark?: boolean; beatReactive?: boolean }> = (
 };
 
 /* ============================================================================
- * ACT 1 (0 - 120 frames / Bars 1-2 / 0 - 4s): ORBITAL ENTRANCE + 3D HERO
+ * ACT 1 (0 - 120 frames / Bars 1-2 / 0 - 4s): ATMOSPHERIC PURIFICATION PORTAL + HERO
  * ============================================================================ */
+const PORTAL_PARTICLES = Array.from({ length: 22 }, (_, i) => {
+  const angle = i * 2.3999632;
+  const radius = 14 + ((i * 37) % 34);
+  return {
+    id: i,
+    xPct: 50 + Math.cos(angle) * radius,
+    yPct: 50 + Math.sin(angle) * (radius * 0.72),
+    size: 5 + (i % 4) * 2,
+  };
+});
+
 const ActHook: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const cardRise = tween(frame, { start: 18, duration: 28, ease: 'power3Out' });
+  const cardRise = tween(frame, { start: 14, duration: 26, ease: 'power3Out' });
   const cardScale = 0.88 + 0.12 * cardRise;
-  const tiltX = tween(frame, { start: 18, duration: 42, from: 9, to: 0, ease: 'expoOut' });
+  const tiltX = tween(frame, { start: 14, duration: 40, from: 9, to: 0, ease: 'expoOut' });
   const badgePop = springPop(frame, fps, 6);
-  const shake = decayShake(frame, 18, 4.5);
+  const shake = decayShake(frame, 16, 4.5);
   const exitWhip = tween(frame, { start: 106, duration: 14, from: 0, to: -1920, ease: 'power3InOut' });
 
-  // Recreates the crisp SiteEntranceIntro curtain sweeping up inside the Hero browser!
-  const curtainLift = tween(frame, { start: 44, duration: 22, from: 0, to: -100, ease: 'expoOut' });
-  const curtainSweep = tween(frame, { start: 26, duration: 16, from: 0, to: 1, ease: 'power2Out' });
+  // Atmospheric Purification Portal phases inside Hero Browser:
+  // 0..32: Smog haze with amber PM2.5 motes; 32..56: Purify vacuum + shockwave + horizon beam; 56..78: Dual split shutter open!
+  const purifyP = tween(frame, { start: 30, duration: 24, from: 0, to: 1, ease: 'power3InOut' });
+  const partP = tween(frame, { start: 54, duration: 22, from: 0, to: 1, ease: 'power3InOut' });
+  const topY = -partP * 105;
+  const botY = partP * 105;
+  const ringRotate = interpolate(frame, [0, 56], [0, 195], { extrapolateRight: 'clamp' });
+  const shockScale = interpolate(frame, [32, 58], [0.4, 6.4], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: eases.power3Out });
+  const shockOp = interpolate(frame, [32, 42, 58], [0, 0.85, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const seamScale = tween(frame, { start: 34, duration: 18, from: 0.1, to: 1, ease: 'power2Out' });
+  const centerFade = tween(frame, { start: 52, duration: 10, from: 1, to: 0, ease: 'power2In' });
 
   return (
     <AbsoluteFill style={{ transform: `translateX(${exitWhip + shake.x}px) translateY(${shake.y}px)` }}>
@@ -234,7 +253,7 @@ const ActHook: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
         />
       </div>
 
-      {/* 3D Perspective Browser Stage + Live Site-Load Entrance Curtain Lift */}
+      {/* 3D Perspective Browser Stage + Atmospheric Purification Portal Opening */}
       <div
         style={{
           position: 'absolute',
@@ -253,76 +272,151 @@ const ActHook: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
                 width: FRAME_W,
                 height: FRAME_H,
                 objectFit: 'cover',
-                transform: `scale(${tween(frame, { start: 44, duration: 30, from: 1.07, to: 1, ease: 'power3Out' })})`,
+                transform: `scale(${tween(frame, { start: 54, duration: 28, from: 1.08, to: 1, ease: 'power3Out' })})`,
               }}
             />
 
-            {/* Synchronized Site-Load Entrance Curtain Lifting to Reveal Hero */}
-            {curtainLift > -99.5 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  background: 'radial-gradient(circle at 50% 45%, #0F233A 0%, #050B16 100%)',
-                  transform: `translateY(${curtainLift}%)`,
-                  borderBottomLeftRadius: curtainLift < -2 ? 42 : 0,
-                  borderBottomRightRadius: curtainLift < -2 ? 42 : 0,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 18,
-                  zIndex: 12,
-                }}
-              >
+            {partP < 0.995 && (
+              <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', zIndex: 12 }}>
+                {/* Top & Bottom Dual Horizon Shutters */}
                 <div
                   style={{
-                    width: 82,
-                    height: 82,
-                    borderRadius: '50%',
-                    border: '2px dashed rgba(56, 189, 248, 0.7)',
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    height: '50%',
+                    background: 'linear-gradient(180deg, #060C18 0%, #0D1E32 100%)',
+                    transform: `translateY(${topY}%)`,
+                    borderBottom: `1px solid rgba(56, 189, 248, ${0.25 + purifyP * 0.4})`,
+                  }}
+                />
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: '50%',
+                    background: 'linear-gradient(0deg, #040811 0%, #0D1E32 100%)',
+                    transform: `translateY(${botY}%)`,
+                    borderTop: `1px solid rgba(52, 211, 153, ${0.25 + purifyP * 0.4})`,
+                  }}
+                />
+
+                {/* PM2.5 Motes vacuumed cleanly into central HEPA turbine */}
+                {PORTAL_PARTICLES.map((p) => {
+                  const px = p.xPct + (50 - p.xPct) * purifyP;
+                  const py = p.yPct + (50 - p.yPct) * purifyP;
+                  const pScale = (1 - purifyP) * (1 - partP);
+                  return (
+                    <div
+                      key={p.id}
+                      style={{
+                        position: 'absolute',
+                        left: `${px}%`,
+                        top: `${py}%`,
+                        width: p.size,
+                        height: p.size,
+                        borderRadius: '50%',
+                        background: purifyP > 0.45 ? '#38BDF8' : '#F59E0B',
+                        boxShadow: purifyP > 0.45 ? '0 0 12px #38BDF8' : '0 0 10px rgba(245,158,11,0.75)',
+                        transform: `translate(-50%, -50%) scale(${pScale})`,
+                        opacity: (1 - purifyP * 0.7) * centerFade,
+                      }}
+                    />
+                  );
+                })}
+
+                {/* Expanding Shockwave */}
+                {shockOp > 0.01 && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: '50%',
+                      top: '50%',
+                      width: 110,
+                      height: 110,
+                      borderRadius: '50%',
+                      border: '2px solid rgba(56, 189, 248, 0.85)',
+                      boxShadow: '0 0 40px rgba(56, 189, 248, 0.45)',
+                      transform: `translate(-50%, -50%) scale(${shockScale})`,
+                      opacity: shockOp,
+                    }}
+                  />
+                )}
+
+                {/* Horizon Beam Before Parting */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    top: '50%',
+                    height: 2,
+                    background: 'linear-gradient(90deg, transparent, #7DD3FC, transparent)',
+                    transform: `translateY(-50%) scaleX(${seamScale})`,
+                    opacity: (0.35 + purifyP * 0.65) * centerFade,
+                    boxShadow: '0 0 22px rgba(56, 189, 248, 0.85)',
+                  }}
+                />
+
+                {/* Orbital HEPA Core & Brand Wordmark */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
                     display: 'flex',
+                    flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    gap: 16,
+                    opacity: centerFade,
                   }}
                 >
                   <div
                     style={{
-                      width: 38,
-                      height: 38,
+                      width: 112,
+                      height: 112,
                       borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #38BDF8, #34D399)',
-                      boxShadow: '0 0 36px rgba(56, 189, 248, 0.65)',
+                      border: `2px dashed ${purifyP > 0.45 ? 'rgba(56,189,248,0.85)' : 'rgba(245,158,11,0.65)'}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transform: `rotate(${ringRotate}deg)`,
                     }}
-                  />
-                </div>
-                <div
-                  style={{
-                    fontFamily: DEMO_THEME.fontDisplay,
-                    fontSize: 42,
-                    fontWeight: 700,
-                    color: '#FFFFFF',
-                    letterSpacing: '-0.02em',
-                  }}
-                >
-                  AirCare AI
-                </div>
-                <div
-                  style={{
-                    width: 190,
-                    height: 3,
-                    borderRadius: 999,
-                    background: 'rgba(255,255,255,0.12)',
-                    overflow: 'hidden',
-                  }}
-                >
+                  >
+                    <div
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: '50%',
+                        background: 'linear-gradient(135deg, #38BDF8, #34D399)',
+                        boxShadow: '0 0 40px rgba(56, 189, 248, 0.7)',
+                      }}
+                    />
+                  </div>
                   <div
                     style={{
-                      width: `${curtainSweep * 100}%`,
-                      height: '100%',
-                      background: 'linear-gradient(90deg, #38BDF8, #34D399)',
+                      fontFamily: DEMO_THEME.fontMono,
+                      fontSize: 13,
+                      letterSpacing: '0.2em',
+                      color: purifyP > 0.45 ? '#7DD3FC' : '#FCD34D',
                     }}
-                  />
+                  >
+                    {purifyP > 0.45 ? 'AIRSHED PURIFIED · CLEAN CORRIDOR CLEAR' : 'FILTERING PM2.5 PARTICULATE FIELD...'}
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: DEMO_THEME.fontDisplay,
+                      fontSize: 48,
+                      fontWeight: 700,
+                      color: '#FFFFFF',
+                      letterSpacing: '-0.025em',
+                    }}
+                  >
+                    AirCare AI
+                  </div>
                 </div>
               </div>
             )}
