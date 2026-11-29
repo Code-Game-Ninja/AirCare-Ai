@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { AirCareProvider } from '@/components/layout/AirCareProvider';
+import { SiteEntranceIntro } from '@/components/ui/SiteEntranceIntro';
 
 export const metadata: Metadata = {
   title: 'AirCare AI — Breathe Better. Live Smarter.',
@@ -28,7 +29,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         className="min-h-screen bg-[#F3F5F7] text-slate-900 antialiased selection:bg-slate-900 selection:text-white"
         style={{ fontFamily: 'var(--font-sans), sans-serif' }}
       >
-        <AirCareProvider>{children}</AirCareProvider>
+        <AirCareProvider>
+          <SiteEntranceIntro />
+          {children}
+        </AirCareProvider>
       </body>
     </html>
   );

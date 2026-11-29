@@ -580,7 +580,7 @@ export default function LandingPage() {
               <motion.div
                 initial={{ opacity: 0, scale: 0.72, rotate: -12 }}
                 animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                transition={{ duration: 1.0, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 1.0, delay: 0.52, ease: [0.16, 1, 0.3, 1] }}
                 className="w-[330px] h-[330px] sm:w-[490px] sm:h-[490px] rounded-full border border-dashed border-white/35"
               />
             </motion.div>
@@ -592,7 +592,7 @@ export default function LandingPage() {
               <motion.div
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 1.1, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 1.1, delay: 0.62, ease: [0.16, 1, 0.3, 1] }}
                 className="w-[460px] h-[460px] sm:w-[660px] sm:h-[660px] rounded-full border border-white/12"
               />
             </motion.div>
@@ -608,7 +608,7 @@ export default function LandingPage() {
               <motion.div
                 initial={{ opacity: 0, y: 20, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: 0.65, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.65, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
                 className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass-pill text-xs font-medium text-white/95 mb-6"
               >
                 <span>Live Atmospheric &amp; Winter Smog Companion</span>
@@ -621,7 +621,7 @@ export default function LandingPage() {
               <motion.h1
                 initial={{ opacity: 0, y: 28 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.75, delay: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.75, delay: 0.64, ease: [0.16, 1, 0.3, 1] }}
                 className="font-normal tracking-tight text-white mb-9"
                 style={{
                   fontFamily: 'var(--font-display), sans-serif',
@@ -634,7 +634,7 @@ export default function LandingPage() {
                   <motion.span
                     initial={{ y: '100%' }}
                     animate={{ y: '0%' }}
-                    transition={{ duration: 0.7, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                    transition={{ duration: 0.7, delay: 0.62, ease: [0.16, 1, 0.3, 1] }}
                     className="inline-block"
                   >
                     Precise
@@ -647,7 +647,7 @@ export default function LandingPage() {
                     type: 'spring',
                     stiffness: 260,
                     damping: 18,
-                    delay: 0.45,
+                    delay: 0.85,
                   }}
                   className="inline-flex items-center justify-center w-11 h-11 sm:w-13 sm:h-13 rounded-full border border-dashed border-white/60 bg-white/15 backdrop-blur-md align-middle mx-1"
                 >
@@ -657,7 +657,7 @@ export default function LandingPage() {
                   <motion.span
                     initial={{ y: '100%' }}
                     animate={{ y: '0%' }}
-                    transition={{ duration: 0.7, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                    transition={{ duration: 0.7, delay: 0.7, ease: [0.16, 1, 0.3, 1] }}
                     className="inline-block"
                   >
                     air quality,
@@ -668,7 +668,7 @@ export default function LandingPage() {
                   <motion.span
                     initial={{ y: '100%' }}
                     animate={{ y: '0%' }}
-                    transition={{ duration: 0.7, delay: 0.38, ease: [0.16, 1, 0.3, 1] }}
+                    transition={{ duration: 0.7, delay: 0.78, ease: [0.16, 1, 0.3, 1] }}
                     className="inline-block"
                   >
                     precisely for you.
@@ -679,7 +679,7 @@ export default function LandingPage() {
               <motion.div
                 initial={{ opacity: 0, y: 22 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.65, delay: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.65, delay: 0.82, ease: [0.22, 1, 0.36, 1] }}
                 className="flex flex-wrap items-center justify-center gap-3.5"
               >
                 <Link
