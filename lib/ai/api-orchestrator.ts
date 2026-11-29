@@ -1,4 +1,8 @@
-import { calculateIndianCPCBAQI, calculateUSEPAAQI } from '@/lib/calculations/aqi';
+import {
+  calculateIndianCPCBAQI,
+  calculateUSEPAAQI,
+  computeReadingAgeMinutes,
+} from '@/lib/calculations/aqi';
 import {
   resolveLocationQuery,
   reverseGeocodeCoordinates,
@@ -7,8 +11,8 @@ import {
 import { fetchAirQualityFromProviders } from '@/lib/integrations/air-quality';
 import { fetchWeatherFromProviders } from '@/lib/integrations/weather';
 import { fetchNearbyLiveMonitoringStations } from '@/lib/integrations/official-monitoring';
-import { EnvironmentalSnapshot } from '@/types';
-import { logAPIRequestInStore } from '@/lib/database/store';
+import { DataVerificationMeta, EnvironmentalSnapshot } from '@/types';
+import { incrementPilotMetric, logAPIRequestInStore } from '@/lib/database/store';
 
 interface CacheEntry {
   snapshot: EnvironmentalSnapshot;
@@ -22,6 +26,7 @@ export interface OrchestrateOptions {
   lat?: number;
   lon?: number;
   forceRefresh?: boolean;
+  allowDemoFallback?: boolean;
 }
 
 /**
@@ -48,15 +53,26 @@ export async function orchestrateEnvironmentalData(
 
   const queryKey = hasCoords
     ? `gps:${opts.lat!.toFixed(3)},${opts.lon!.toFixed(3)}`
-    : (cityOrLocationQuery || 'New Delhi').trim().toLowerCase();
+    : `${(cityOrLocationQuery || 'New Delhi').trim().toLowerCase()}:${opts.allowDemoFallback ? 'demo' : 'real'}`;
   const now = Date.now();
+  incrementPilotMetric('orchestrationsTotal', 1);
+  if (!hasCoords) incrementPilotMetric('cityLookupsTotal', 1);
 
   if (!forceRefresh) {
     const cached = snapshotCache.get(queryKey);
     if (cached && cached.expiresAt > now) {
+      incrementPilotMetric('cacheHits', 1);
+      if (!hasCoords && cached.snapshot.location.resolved !== false) {
+        incrementPilotMetric('cityLookupsResolved', 1);
+      }
+      const ageMins = computeReadingAgeMinutes(cached.snapshot.verification.observedAt, now);
       return {
         ...cached.snapshot,
-        dataFreshness: `Cached (${Math.max(
+        verification: {
+          ...cached.snapshot.verification,
+          ageMinutes: ageMins,
+        },
+        dataFreshness: `Cached · ${cached.snapshot.verification.label} (${Math.max(
           1,
           Math.round((now - new Date(cached.snapshot.fetchedAt).getTime()) / 60000)
         )} min ago)`,
@@ -66,21 +82,93 @@ export async function orchestrateEnvironmentalData(
 
   const startMs = Date.now();
   const geo: GeocodedLocation = hasCoords
-    ? await reverseGeocodeCoordinates(opts.lat!, opts.lon!)
+    ? { ...(await reverseGeocodeCoordinates(opts.lat!, opts.lon!)), resolved: true }
     : await resolveLocationQuery(cityOrLocationQuery || 'New Delhi');
+
+  const isGeoResolved = geo.resolved !== false;
+  if (!hasCoords && isGeoResolved) {
+    incrementPilotMetric('cityLookupsResolved', 1);
+  }
 
   logAPIRequestInStore({
     connectorId: 'nominatim-geocoding',
     endpoint: hasCoords
       ? `/reverse?lat=${geo.lat}&lon=${geo.lon}`
       : `/search?q=${encodeURIComponent(geo.city)}`,
-    status: 200,
+    status: isGeoResolved ? 200 : 404,
     latencyMs: Date.now() - startMs,
     cached: false,
   });
 
+  if (!isGeoResolved) {
+    incrementPilotMetric('unavailableResponses', 1);
+    const nowIso = new Date().toISOString();
+    const emptyPollutants = { pm25: null, pm10: null, no2: null, o3: null, co: null, so2: null };
+    return {
+      location: {
+        city: geo.city,
+        region: geo.region,
+        country: geo.country,
+        lat: 0,
+        lon: 0,
+        isIndia: false,
+        resolved: false,
+        resolutionNote: geo.resolutionNote,
+      },
+      pollutants: emptyPollutants,
+      indianAqi: calculateIndianCPCBAQI(emptyPollutants),
+      usAqi: calculateUSEPAAQI(emptyPollutants),
+      weather: {
+        temperatureC: 0,
+        humidityPercent: 0,
+        windSpeedKmh: 0,
+        windDirectionDeg: 0,
+        conditionText: 'Unavailable (Location unverified)',
+        inversionRisk: 'Moderate',
+        isObserved: false,
+      },
+      hourly: [],
+      daily: [],
+      historical7d: [],
+      stations: [],
+      sources: [
+        {
+          id: 'location-unresolved',
+          name: 'Location Resolution Unavailable',
+          providerUrl: 'https://nominatim.openstreetmap.org/',
+          dataType: 'reference_station',
+          timestamp: nowIso,
+          latencyMs: Date.now() - startMs,
+          status: 'fallback',
+          coverageNote: geo.resolutionNote || `Could not verify location "${cityOrLocationQuery}".`,
+        },
+      ],
+      verification: {
+        status: 'unavailable',
+        label: 'Unavailable',
+        sourceName: geo.source,
+        observedAt: nowIso,
+        ageMinutes: null,
+        locationResolved: false,
+        canTriggerLiveAlerts: false,
+        averagingNote: 'Location verification required before calculating AQI or triggering alerts.',
+        reason: geo.resolutionNote,
+      },
+      fetchedAt: nowIso,
+      dataFreshness: 'Unavailable (Location unverified)',
+      missingDataIndicators: [
+        geo.resolutionNote || `Could not resolve "${cityOrLocationQuery}" to verified coordinates.`,
+      ],
+    };
+  }
+
   const [aqData, weatherData, stations] = await Promise.all([
-    fetchAirQualityFromProviders({ lat: geo.lat, lon: geo.lon, city: geo.city }),
+    fetchAirQualityFromProviders({
+      lat: geo.lat,
+      lon: geo.lon,
+      city: geo.city,
+      allowDemoFallback: opts.allowDemoFallback,
+    }),
     fetchWeatherFromProviders({ lat: geo.lat, lon: geo.lon, city: geo.city }),
     fetchNearbyLiveMonitoringStations({
       city: geo.city,
@@ -149,29 +237,77 @@ export async function orchestrateEnvironmentalData(
   const indianAqi = calculateIndianCPCBAQI(aqData.pollutants);
   const usAqi = calculateUSEPAAQI(aqData.pollutants);
 
-  // If live stations returned empty fallback placeholders with nulls, fill fallback stations using aqData.pollutants
+  // Populate fallback demo stations ONLY when demo mode is explicitly active; omit synthetic stations when unavailable
   const finalStations =
-    stations.length > 0 && stations.some((s) => s.isLive)
+    stations.length > 0 && stations.some((s) => s.isLive || s.verificationStatus === 'stale')
       ? stations
-      : await fetchNearbyLiveMonitoringStations({
+      : aqData.providerStatus === 'demo'
+      ? await fetchNearbyLiveMonitoringStations({
           city: geo.city,
           lat: geo.lat,
           lon: geo.lon,
           basePollutants: aqData.pollutants,
           isIndia: geo.isIndia,
           skipRemote: true,
-        });
+        })
+      : [];
 
   const missingDataIndicators: string[] = [];
+  if (aqData.pollutants.pm25 === null) missingDataIndicators.push('PM2.5 sensor reading unavailable');
+  if (aqData.pollutants.pm10 === null) missingDataIndicators.push('PM10 sensor reading unavailable');
   if (aqData.pollutants.so2 === null) missingDataIndicators.push('SO2 sensor reading unavailable');
   if (aqData.pollutants.co === null) missingDataIndicators.push('CO sensor reading unavailable');
-  if (!process.env.WAQI_API_TOKEN) {
-    missingDataIndicators.push(
-      'Optional WAQI ground station token not configured; using Open-Meteo CAMS'
-    );
-  }
 
   const fetchedAt = new Date().toISOString();
+  const observedSource =
+    aqData.sources.find((s) => s.id === 'waqi-live') ||
+    aqData.sources.find((s) => s.id === 'openaq-v3');
+  const modelSource = aqData.sources.find((s) => s.id === 'open-meteo-aq');
+  const primarySource = observedSource || modelSource || aqData.sources[0];
+  const observedAt = primarySource?.timestamp || fetchedAt;
+  const ageMinutes = computeReadingAgeMinutes(observedAt, now);
+
+  let verStatus: DataVerificationMeta['status'] = aqData.providerStatus;
+  if ((verStatus === 'observed' || verStatus === 'model_forecast') && ageMinutes !== null && ageMinutes > 120) {
+    verStatus = 'stale';
+  }
+
+  const labelMap: Record<DataVerificationMeta['status'], DataVerificationMeta['label']> = {
+    observed: 'Observed',
+    model_forecast: 'Model forecast',
+    stale: 'Stale',
+    demo: 'Demo',
+    unavailable: 'Unavailable',
+  };
+
+  const canTriggerLiveAlerts = verStatus === 'observed' || verStatus === 'model_forecast';
+  if (verStatus === 'observed' || verStatus === 'model_forecast') incrementPilotMetric('freshResponses', 1);
+  else if (verStatus === 'stale') incrementPilotMetric('staleResponses', 1);
+  else if (verStatus === 'demo') incrementPilotMetric('demoResponses', 1);
+  else incrementPilotMetric('unavailableResponses', 1);
+
+  const verification: DataVerificationMeta = {
+    status: verStatus,
+    label: labelMap[verStatus],
+    sourceName: primarySource?.name || 'Environmental Orchestrator',
+    observedAt,
+    ageMinutes,
+    locationResolved: true,
+    canTriggerLiveAlerts,
+    averagingNote:
+      'PM2.5/PM10/NO2/SO2 evaluated on 24h CPCB/EPA standard breakpoints; O3/CO on 8h averaging windows. WAQI IAQI sub-indices converted back to µg/m³.',
+    reason:
+      verStatus === 'unavailable'
+        ? 'Upstream telemetry feeds did not respond in time; live alerts disabled.'
+        : verStatus === 'demo'
+        ? 'Offline demo baseline active; do not rely on this for live alerts.'
+        : verStatus === 'stale'
+        ? `Last provider update was ${ageMinutes} minutes ago (>120 min threshold).`
+        : undefined,
+  };
+
+  const ageText = ageMinutes === null ? 'time unknown' : ageMinutes <= 2 ? 'just now' : `${ageMinutes} min ago`;
+
   const snapshot: EnvironmentalSnapshot = {
     location: {
       city: geo.city,
@@ -180,6 +316,7 @@ export async function orchestrateEnvironmentalData(
       lat: geo.lat,
       lon: geo.lon,
       isIndia: geo.isIndia,
+      resolved: true,
     },
     pollutants: aqData.pollutants,
     indianAqi,
@@ -190,17 +327,23 @@ export async function orchestrateEnvironmentalData(
     historical7d: aqData.historical7d,
     stations: finalStations,
     sources: allSources,
+    verification,
     fetchedAt,
-    dataFreshness: aqData.isLive
-      ? 'Live telemetry (Updated just now)'
-      : 'Verified CPCB/CAMS seasonal baseline (Offline fallback)',
+    dataFreshness:
+      verStatus === 'unavailable'
+        ? 'Unavailable — Providers offline'
+        : verStatus === 'demo'
+        ? 'Demo Baseline (Offline · Not Live)'
+        : `${labelMap[verStatus]} (${ageText})`,
     missingDataIndicators,
   };
 
-  snapshotCache.set(queryKey, {
-    snapshot,
-    expiresAt: now + CACHE_TTL_MS,
-  });
+  if (verStatus !== 'unavailable') {
+    snapshotCache.set(queryKey, {
+      snapshot,
+      expiresAt: now + CACHE_TTL_MS,
+    });
+  }
 
   return snapshot;
 }

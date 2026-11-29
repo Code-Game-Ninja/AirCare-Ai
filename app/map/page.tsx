@@ -19,11 +19,24 @@ export default function MapPage() {
   } = useAirCare();
   const [selectedStation, setSelectedStation] = useState<MonitoringStation | null>(null);
   const [layer, setLayer] = useState<'aqi' | 'pm25' | 'pm10' | 'no2'>('aqi');
+  const [listOnlyMode, setListOnlyMode] = useState(false);
 
   const stations = snapshot?.stations || [];
   const activeStation = selectedStation || stations[0] || null;
   const centerLat = snapshot?.location.lat ?? 28.6139;
   const centerLon = snapshot?.location.lon ?? 77.209;
+  const isUnresolved = snapshot?.location.resolved === false || snapshot?.verification?.status === 'unavailable';
+
+  const referenceMs = snapshot?.fetchedAt ? new Date(snapshot.fetchedAt).getTime() : null;
+  const formatStationAge = (iso?: string) => {
+    if (!iso || !referenceMs) return 'Time unknown';
+    const mins = Math.max(0, Math.round((referenceMs - new Date(iso).getTime()) / 60_000));
+    if (!Number.isFinite(mins)) return 'Time unknown';
+    if (mins <= 2) return 'Just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.round(mins / 60);
+    return `${hrs}h ago${hrs >= 2 ? ' (Stale)' : ''}`;
+  };
 
   // Compute OpenStreetMap bbox around city center
   const bbox = `${(centerLon - 0.12).toFixed(4)}%2C${(centerLat - 0.08).toFixed(4)}%2C${(
@@ -111,35 +124,68 @@ export default function MapPage() {
       {/* Main Split: Interactive Map Canvas + Station Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 bg-slate-900 border border-slate-200 rounded-xl overflow-hidden relative min-h-[480px] flex flex-col justify-between">
-          {/* OpenStreetMap Embedded Cartography + Interactive Station Pins Overlay */}
-          <iframe
-            title={`OpenStreetMap Air Quality View for ${snapshot?.location.city || activeCity}`}
-            src={`https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${centerLat}%2C${centerLon}`}
-            className="absolute inset-0 w-full h-full border-0 opacity-85"
-          />
+          {/* OpenStreetMap Embedded Cartography + Accessible Station List Fallback */}
+          {!listOnlyMode && !isUnresolved ? (
+            <iframe
+              title={`OpenStreetMap Air Quality View for ${snapshot?.location.city || activeCity}`}
+              src={`https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${centerLat}%2C${centerLon}`}
+              className="absolute inset-0 w-full h-full border-0 opacity-85"
+            />
+          ) : (
+            <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-8 text-center">
+              <div className="max-w-md text-slate-200 text-xs space-y-2">
+                <div className="font-semibold text-sm text-white">
+                  {isUnresolved
+                    ? 'Location / Station Telemetry Unavailable'
+                    : 'Accessible Station List Mode Active'}
+                </div>
+                <p className="text-slate-300">
+                  {isUnresolved
+                    ? snapshot?.verification?.reason || 'No verified monitoring stations found for this query.'
+                    : 'Inspect verified station coordinates, timestamps, and CPCB/EPA sub-indices below without relying on external map tiles.'}
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Top-left Map Telemetry Overlay */}
-          <div className="relative z-10 m-4 p-3.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl max-w-sm">
-            <div className="text-xs text-slate-500">
-              <span>{snapshot?.location.city || activeCity} Airshed</span>
-              <span aria-hidden="true"> · </span>
-              <span className="tabular-nums">
-                ({centerLat}, {centerLon})
-              </span>
+          <div className="relative z-10 m-4 flex flex-wrap items-start justify-between gap-2">
+            <div className="p-3.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl max-w-sm">
+              <div className="text-xs text-slate-500">
+                <span>{snapshot?.location.city || activeCity} Airshed</span>
+                <span aria-hidden="true"> · </span>
+                <span className="tabular-nums">
+                  {isUnresolved ? 'Unverified' : `(${centerLat}, ${centerLon})`}
+                </span>
+              </div>
+              <div className="text-sm font-bold text-slate-900 mt-0.5">
+                {stations.length} {stations.length === 1 ? 'Station' : 'Stations'} Found
+              </div>
+              <div className="text-xs text-slate-600 mt-1">
+                {stations.length > 0
+                  ? 'Select any station card below to inspect timestamp, concentration method, and sub-indices.'
+                  : 'No active monitors returned; select another city or retry sync.'}
+              </div>
             </div>
-            <div className="text-sm font-bold text-slate-900 mt-0.5">
-              {stations.length} Active Ground Stations Monitored
-            </div>
-            <div className="text-xs text-slate-600 mt-1">
-              Click any station marker card below to inspect micro-environment pollutant readings.
-            </div>
+            <button
+              type="button"
+              onClick={() => setListOnlyMode((p) => !p)}
+              className="px-3 py-1.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 border border-slate-200 text-xs font-semibold shadow-xs cursor-pointer"
+            >
+              {listOnlyMode ? 'Show Map Tiles' : 'Use List Mode (No Tiles)'}
+            </button>
           </div>
 
           {/* Interactive Station Pin Selector Strip at Bottom of Map */}
           <div className="relative z-10 m-4 p-3 bg-white/95 backdrop-blur border border-slate-200 rounded-xl">
             <div className="text-xs font-semibold text-slate-700 mb-2">
-              Ground Station Pins in {snapshot?.location.city || activeCity} (Select to Inspect):
+              Ground Stations in {snapshot?.location.city || activeCity}:
             </div>
+            {stations.length === 0 ? (
+              <div className="text-xs text-slate-500 py-3">
+                Station telemetry is currently unavailable for this location.
+              </div>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {stations.map((st) => {
                 const isSelected = activeStation?.id === st.id;
@@ -147,10 +193,16 @@ export default function MapPage() {
                   layer === 'aqi'
                     ? `AQI ${aqiScale === 'IN_CPCB' ? st.indianAqi : st.usAqi}`
                     : layer === 'pm25'
-                    ? `${st.pollutants.pm25} µg/m³`
+                    ? `${st.pollutants.pm25 ?? '--'} µg/m³`
                     : layer === 'pm10'
-                    ? `${st.pollutants.pm10} µg/m³`
-                    : `${st.pollutants.no2} µg/m³`;
+                    ? `${st.pollutants.pm10 ?? '--'} µg/m³`
+                    : `${st.pollutants.no2 ?? '--'} µg/m³`;
+                const methodLabel =
+                  st.concentrationMethod === 'epa_iaqi_inverted'
+                    ? 'Est. IAQI→µg/m³'
+                    : st.concentrationMethod === 'model_estimated'
+                    ? 'Estimated'
+                    : 'Measured';
 
                 return (
                   <button
@@ -170,13 +222,17 @@ export default function MapPage() {
                     <div className="flex items-baseline justify-between mt-1 text-xs font-mono tabular-nums">
                       <span>{displayVal}</span>
                       <span className={isSelected ? 'text-emerald-200' : 'text-slate-500'}>
-                        {st.distanceKm} km
+                        {st.distanceKm} km · {formatStationAge(st.lastUpdated)}
                       </span>
+                    </div>
+                    <div className={`text-[10px] mt-0.5 ${isSelected ? 'text-emerald-100' : 'text-slate-400'}`}>
+                      {st.verificationStatus === 'stale' ? 'Stale' : st.isLive ? 'Observed' : 'Demo'} · {methodLabel}
                     </div>
                   </button>
                 );
               })}
             </div>
+            )}
           </div>
         </div>
 
@@ -187,7 +243,25 @@ export default function MapPage() {
               <div className="text-xs text-slate-500 mb-1">
                 <span>{activeStation.agency}</span>
                 <span aria-hidden="true"> · </span>
-                <span className="tabular-nums">{activeStation.distanceKm} km from center</span>
+                <span className="tabular-nums">{activeStation.distanceKm} km</span>
+                <span aria-hidden="true"> · </span>
+                <span className="font-mono">{formatStationAge(activeStation.lastUpdated)}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-800 border border-slate-200">
+                  {activeStation.verificationStatus === 'stale'
+                    ? 'Stale'
+                    : activeStation.isLive
+                    ? 'Observed'
+                    : 'Demo'}
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-sky-50 text-sky-900 border border-sky-200">
+                  {activeStation.concentrationMethod === 'epa_iaqi_inverted'
+                    ? 'US IAQI Inverted to µg/m³'
+                    : activeStation.concentrationMethod === 'model_estimated'
+                    ? 'Estimated Concentration'
+                    : 'Measured µg/m³'}
+                </span>
               </div>
               <h2
                 className="text-lg font-bold text-slate-900 mb-4"

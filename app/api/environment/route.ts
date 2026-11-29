@@ -15,6 +15,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const city = searchParams.get('city') || 'New Delhi';
   const refresh = searchParams.get('refresh') === '1';
+  const allowDemoFallback = searchParams.get('demo') === '1';
   const latParam = searchParams.get('lat');
   const lonParam = searchParams.get('lon');
   const lat = latParam !== null ? parseFloat(latParam) : undefined;
@@ -30,6 +31,7 @@ export async function GET(req: NextRequest) {
   try {
     const snapshot = await orchestrateEnvironmentalData(city, {
       forceRefresh: refresh,
+      allowDemoFallback,
       lat: hasValidCoords ? lat : undefined,
       lon: hasValidCoords ? lon : undefined,
     });

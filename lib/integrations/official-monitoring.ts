@@ -1,4 +1,9 @@
-import { calculateIndianCPCBAQI, calculateUSEPAAQI } from '@/lib/calculations/aqi';
+import {
+  calculateIndianCPCBAQI,
+  calculateUSEPAAQI,
+  computeReadingAgeMinutes,
+  invertUsEpaSubIndexToConcentration,
+} from '@/lib/calculations/aqi';
 import { safeExternalFetch } from '@/lib/security/ssrf';
 import { MonitoringStation, PollutantReadings } from '@/types';
 
@@ -255,8 +260,15 @@ export async function fetchNearbyLiveMonitoringStations(params: {
         candidates.forEach((cand, idx) => {
           const feed = detailedFeeds[idx]?.ok ? detailedFeeds[idx]?.data?.data : undefined;
           const iaqi = feed?.iaqi;
-          const rawPm25 = iaqi?.pm25?.v ?? null;
-          const rawPm10 = iaqi?.pm10?.v ?? null;
+          // WAQI `iaqi` fields are US EPA individual pollutant sub-indices, not µg/m³ concentrations.
+          const rawPm25 =
+            iaqi?.pm25?.v !== undefined
+              ? invertUsEpaSubIndexToConcentration('pm25', iaqi.pm25.v)
+              : null;
+          const rawPm10 =
+            iaqi?.pm10?.v !== undefined
+              ? invertUsEpaSubIndexToConcentration('pm10', iaqi.pm10.v)
+              : null;
           const rawNo2 = iaqi?.no2?.v ?? null;
           const rawO3 = iaqi?.o3?.v ?? null;
           const rawCo = iaqi?.co?.v !== undefined ? Number((iaqi.co.v / 10).toFixed(2)) : null;
@@ -274,6 +286,9 @@ export async function fetchNearbyLiveMonitoringStations(params: {
           const indianRes = calculateIndianCPCBAQI(stationPollutants);
           const usRes = calculateUSEPAAQI(stationPollutants);
           const reportedUsAqi = Number(cand.aqi);
+          const lastUpdated = feed?.time?.iso || cand.station?.time || new Date().toISOString();
+          const ageMins = computeReadingAgeMinutes(lastUpdated);
+          const isStale = ageMins !== null && ageMins > 120;
 
           liveStations.push({
             id: `waqi-${cand.uid}`,
@@ -285,8 +300,10 @@ export async function fetchNearbyLiveMonitoringStations(params: {
             lon: Number(cand.lon.toFixed(4)),
             distanceKm: cand.distanceKm,
             agency: 'WAQI / CPCB Live Ground Feed',
-            lastUpdated: feed?.time?.iso || cand.station?.time || new Date().toISOString(),
-            isLive: true,
+            lastUpdated,
+            isLive: !isStale,
+            verificationStatus: isStale ? 'stale' : 'observed',
+            concentrationMethod: rawPm25 !== null ? 'epa_iaqi_inverted' : 'model_estimated',
             pollutants: stationPollutants,
             indianAqi: indianRes.aqi || reportedUsAqi,
             usAqi: Number.isFinite(reportedUsAqi) && reportedUsAqi > 0 ? reportedUsAqi : usRes.aqi,
@@ -349,6 +366,10 @@ export async function fetchNearbyLiveMonitoringStations(params: {
           const indianRes = calculateIndianCPCBAQI(readings);
           const usRes = calculateUSEPAAQI(readings);
 
+          const lastUpdated = loc.datetimeLast?.utc || new Date().toISOString();
+          const ageMins = computeReadingAgeMinutes(lastUpdated);
+          const isStale = ageMins !== null && ageMins > 120;
+
           liveStations.push({
             id: `openaq-${loc.id}`,
             name: loc.name,
@@ -359,8 +380,10 @@ export async function fetchNearbyLiveMonitoringStations(params: {
             lon: Number(lonCoord.toFixed(4)),
             distanceKm: haversineDistanceKm(params.lat, params.lon, latCoord, lonCoord),
             agency: `OpenAQ v3 (${loc.provider?.name || 'Official Sensor'})`,
-            lastUpdated: loc.datetimeLast?.utc || new Date().toISOString(),
-            isLive: true,
+            lastUpdated,
+            isLive: !isStale,
+            verificationStatus: isStale ? 'stale' : 'observed',
+            concentrationMethod: latest.length > 0 ? 'measured_ugm3' : 'model_estimated',
             pollutants: readings,
             indianAqi: indianRes.aqi,
             usAqi: usRes.aqi,
@@ -470,7 +493,9 @@ export function getNearbyMonitoringStations(params: {
       distanceKm: haversineDistanceKm(params.lat, params.lon, tpl.lat, tpl.lon),
       agency: tpl.agency,
       lastUpdated: new Date().toISOString(),
-      isLive: true,
+      isLive: false,
+      verificationStatus: 'demo',
+      concentrationMethod: 'model_estimated',
       pollutants,
       indianAqi: indianRes.aqi,
       usAqi: usRes.aqi,

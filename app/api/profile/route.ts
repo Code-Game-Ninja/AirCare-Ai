@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAppStore } from '@/lib/database/store';
+import { getAppStore, incrementPilotMetric } from '@/lib/database/store';
 import { orchestrateEnvironmentalData } from '@/lib/ai/api-orchestrator';
+import { buildForecastBackedRoutine } from '@/lib/calculations/planner';
+import { getSessionFromRequest } from '@/lib/security/auth';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const store = getAppStore();
+  const session = getSessionFromRequest(req);
+  const userId = session?.userId || store.profile.id;
+  const profile = store.userProfiles[userId] || store.profile;
+  const routine = store.userRoutines[userId] || store.routine;
   return NextResponse.json({
-    profile: store.profile,
-    routine: store.routine,
+    profile,
+    routine,
   });
 }
 
@@ -34,10 +40,11 @@ export async function PUT(req: NextRequest) {
       };
 
       const existing = store.userDirectory.find((u) => u.email.toLowerCase() === email.toLowerCase());
+      const userId = existing?.id || `usr-${Date.now()}`;
       if (!existing) {
         store.userDirectory = [
           {
-            id: `usr-${Date.now()}`,
+            id: userId,
             name,
             email,
             role,
@@ -62,7 +69,7 @@ export async function PUT(req: NextRequest) {
         ...store.adminActionLogs.slice(0, 39),
       ];
 
-      store.profile = {
+      store.userProfiles[userId] = {
         ...store.profile,
         name,
         email,
@@ -70,23 +77,36 @@ export async function PUT(req: NextRequest) {
         city,
         updatedAt: new Date().toISOString(),
       };
+      store.profile = store.userProfiles[userId];
       return NextResponse.json({ ok: true, profile: store.profile, userDirectory: store.userDirectory });
     }
 
+    const session = getSessionFromRequest(req);
+    const activeUserId = session?.userId || store.profile.id;
+    const currentProfile = store.userProfiles[activeUserId] || store.profile;
+    const currentRoutine = store.userRoutines[activeUserId] || store.routine;
+
     if (body.type === 'update_profile' && body.profile) {
-      store.profile = {
-        ...store.profile,
+      const updated = {
+        ...currentProfile,
         ...body.profile,
         updatedAt: new Date().toISOString(),
       };
-      return NextResponse.json({ ok: true, profile: store.profile });
+      store.userProfiles[activeUserId] = updated;
+      store.profile = updated;
+      return NextResponse.json({ ok: true, profile: updated });
     }
 
     if (body.type === 'toggle_routine_activity' && body.activityId) {
-      store.routine.activities = store.routine.activities.map((act) =>
-        act.id === body.activityId ? { ...act, completed: !act.completed } : act
-      );
-      return NextResponse.json({ ok: true, routine: store.routine });
+      const updatedRoutine = {
+        ...currentRoutine,
+        activities: currentRoutine.activities.map((act) =>
+          act.id === body.activityId ? { ...act, completed: !act.completed } : act
+        ),
+      };
+      store.userRoutines[activeUserId] = updatedRoutine;
+      store.routine = updatedRoutine;
+      return NextResponse.json({ ok: true, routine: updatedRoutine });
     }
 
     if (body.type === 'add_routine_activity' && body.activity) {
@@ -105,35 +125,28 @@ export async function PUT(req: NextRequest) {
         ),
         completed: false,
       };
-      store.routine.activities = [...store.routine.activities, newAct];
-      return NextResponse.json({ ok: true, routine: store.routine });
+      const updatedRoutine = {
+        ...currentRoutine,
+        activities: [...currentRoutine.activities, newAct],
+      };
+      store.userRoutines[activeUserId] = updatedRoutine;
+      store.routine = updatedRoutine;
+      return NextResponse.json({ ok: true, routine: updatedRoutine });
     }
 
     if (body.type === 'regenerate_routine') {
-      const city = String(body.city || store.profile.city);
+      const city = String(body.city || currentProfile.city);
       const snap = await orchestrateEnvironmentalData(city);
-      const lowestHour = [...snap.hourly].sort((a, b) => a.indianAqi - b.indianAqi)[0];
-      const peakHour = [...snap.hourly].sort((a, b) => b.indianAqi - a.indianAqi)[0];
-      const baseAqi = snap.indianAqi.aqi;
+      incrementPilotMetric('planRegenerations', 1);
+      const nextRoutine = buildForecastBackedRoutine({
+        snapshot: snap,
+        profile: currentProfile,
+        existingStreakDays: currentRoutine.streakDays,
+      });
 
-      store.routine = {
-        ...store.routine,
-        city: snap.location.city,
-        date: new Date().toISOString().slice(0, 10),
-        bestOutdoorWindow: `${lowestHour?.hourLabel || '02:00 PM'} – 04:30 PM`,
-        bestVentilationWindow: `${lowestHour?.hourLabel || '02:00 PM'} (30–45 mins)`,
-        summary: `Adapted for ${snap.location.city} (Current CPCB AQI ${baseAqi} · ${snap.indianAqi.category}) and ${store.profile.name}'s ${store.profile.dailyCommuteKm} km commute.`,
-        activities: store.routine.activities.map((a, idx) => ({
-          ...a,
-          expectedAqi:
-            idx === 0
-              ? peakHour?.indianAqi || baseAqi
-              : idx === 3
-              ? lowestHour?.indianAqi || Math.round(baseAqi * 0.68)
-              : baseAqi,
-        })),
-      };
-      return NextResponse.json({ ok: true, routine: store.routine });
+      store.userRoutines[activeUserId] = nextRoutine;
+      store.routine = nextRoutine;
+      return NextResponse.json({ ok: true, routine: nextRoutine });
     }
 
     return NextResponse.json({ error: 'Invalid profile update payload' }, { status: 400 });

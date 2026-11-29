@@ -748,16 +748,16 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Real-Time PM2.5 Threshold Notification Floating Glass Toast */}
+      {/* Real-Time PM2.5 Threshold Notification Toast (Only on verified data; positioned safely on 390px mobile) */}
       <AnimatePresence>
-        {lastDesktopNotification && (
+        {lastDesktopNotification && snapshot?.verification?.canTriggerLiveAlerts !== false && (
           <motion.aside
             initial={{ opacity: 0, y: 24, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.96 }}
-            transition={{ duration: 0.35 }}
+            transition={{ duration: 0.3 }}
             aria-live="polite"
-            className="fixed bottom-5 right-5 z-50 max-w-md w-[calc(100%-2.5rem)] rounded-3xl bg-white/90 backdrop-blur-2xl border border-rose-200/90 p-4 shadow-[0_22px_50px_-12px_rgba(15,23,42,0.22)]"
+            className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:bottom-5 sm:right-5 z-50 sm:max-w-md sm:w-full rounded-2xl sm:rounded-3xl bg-white/95 backdrop-blur-2xl border border-rose-200/90 p-3.5 sm:p-4 shadow-[0_22px_50px_-12px_rgba(15,23,42,0.22)]"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-rose-800">

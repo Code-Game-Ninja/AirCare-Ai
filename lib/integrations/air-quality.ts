@@ -2,6 +2,7 @@ import { safeExternalFetch } from '@/lib/security/ssrf';
 import {
   calculateIndianCPCBAQI,
   calculateUSEPAAQI,
+  invertUsEpaSubIndexToConcentration,
   normalizePollutantPayload,
 } from '@/lib/calculations/aqi';
 import {
@@ -70,6 +71,7 @@ export async function fetchAirQualityFromProviders(params: {
   lat: number;
   lon: number;
   city: string;
+  allowDemoFallback?: boolean;
 }): Promise<{
   pollutants: PollutantReadings;
   hourly: HourlyForecastPoint[];
@@ -77,6 +79,7 @@ export async function fetchAirQualityFromProviders(params: {
   historical7d: DailyForecastPoint[];
   sources: DataSourceAttribution[];
   isLive: boolean;
+  providerStatus: 'observed' | 'model_forecast' | 'demo' | 'unavailable';
 }> {
   const sources: DataSourceAttribution[] = [];
   const openMeteoUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${params.lat}&longitude=${params.lon}&current=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&hourly=pm10,pm2_5,nitrogen_dioxide,ozone&past_days=3&forecast_days=5&timezone=auto`;
@@ -230,19 +233,45 @@ export async function fetchAirQualityFromProviders(params: {
     }
   }
 
-  // Live WAQI Ground Station enrichment
+  // Live WAQI Ground Station enrichment (converting US EPA iaqi sub-indices to µg/m³)
+  let hasObservedSource = false;
   if (waqiRes?.ok && waqiRes.data?.status === 'ok' && waqiRes.data.data) {
     const wData = waqiRes.data.data;
+    const invPm25 =
+      wData.iaqi?.pm25?.v !== undefined
+        ? invertUsEpaSubIndexToConcentration('pm25', wData.iaqi.pm25.v)
+        : null;
+    const invPm10 =
+      wData.iaqi?.pm10?.v !== undefined
+        ? invertUsEpaSubIndexToConcentration('pm10', wData.iaqi.pm10.v)
+        : null;
+    const invNo2 = wData.iaqi?.no2?.v ?? null;
+    const invO3 = wData.iaqi?.o3?.v ?? null;
+    const invCo =
+      wData.iaqi?.co?.v !== undefined ? Number((wData.iaqi.co.v / 10).toFixed(2)) : null;
+    const invSo2 = wData.iaqi?.so2?.v ?? null;
+
     if (pollutants) {
       pollutants = {
-        pm25: pollutants.pm25 ?? wData.iaqi?.pm25?.v ?? null,
-        pm10: pollutants.pm10 ?? wData.iaqi?.pm10?.v ?? null,
-        no2: pollutants.no2 ?? wData.iaqi?.no2?.v ?? null,
-        o3: pollutants.o3 ?? wData.iaqi?.o3?.v ?? null,
-        co: pollutants.co ?? (wData.iaqi?.co?.v !== undefined ? Number((wData.iaqi.co.v / 10).toFixed(2)) : null),
-        so2: pollutants.so2 ?? wData.iaqi?.so2?.v ?? null,
+        pm25: pollutants.pm25 ?? invPm25,
+        pm10: pollutants.pm10 ?? invPm10,
+        no2: pollutants.no2 ?? invNo2,
+        o3: pollutants.o3 ?? invO3,
+        co: pollutants.co ?? invCo,
+        so2: pollutants.so2 ?? invSo2,
+      };
+    } else if (invPm25 !== null || invPm10 !== null) {
+      pollutants = {
+        pm25: invPm25,
+        pm10: invPm10,
+        no2: invNo2,
+        o3: invO3,
+        co: invCo,
+        so2: invSo2,
       };
     }
+
+    hasObservedSource = true;
     sources.push({
       id: 'waqi-live',
       name: `WAQI Ground Station (${wData.city?.name || params.city})`,
@@ -251,13 +280,14 @@ export async function fetchAirQualityFromProviders(params: {
       timestamp: wData.time?.iso || new Date().toISOString(),
       latencyMs: waqiRes.latencyMs,
       status: 'live',
-      coverageNote: `Observed station AQI ${wData.aqi} near (${params.lat}, ${params.lon})`,
+      coverageNote: `Observed station AQI ${wData.aqi} near (${params.lat}, ${params.lon}); iaqi inverted to µg/m³`,
     });
   }
 
   // Live OpenAQ v3 Station Discovery enrichment
-  if (openAqRes?.ok && Array.isArray(openAqRes.data?.results)) {
+  if (openAqRes?.ok && Array.isArray(openAqRes.data?.results) && openAqRes.data.results.length > 0) {
     const count = openAqRes.data.results.length;
+    hasObservedSource = true;
     sources.push({
       id: 'openaq-v3',
       name: `OpenAQ v3 Sensor Network (${count} nearby stations)`,
@@ -270,8 +300,31 @@ export async function fetchAirQualityFromProviders(params: {
     });
   }
 
-  // Deterministic reference fallback if network is unreachable in sandbox
+  // If all live/model providers failed, DO NOT fabricate live Delhi/mock numbers unless explicit demo mode requested
   if (!pollutants) {
+    if (!params.allowDemoFallback) {
+      sources.push({
+        id: 'air-quality-unavailable',
+        name: 'Environmental Air Quality Feeds Unavailable',
+        providerUrl: 'https://open-meteo.com/en/docs/air-quality-api',
+        dataType: 'reference_station',
+        timestamp: new Date().toISOString(),
+        latencyMs: openMeteoRes.latencyMs || 0,
+        status: 'fallback',
+        coverageNote: `Live and forecast feeds timed out or were unreachable for ${params.city}. Live alerts and baseline substitution withheld.`,
+      });
+
+      return {
+        pollutants: { pm25: null, pm10: null, no2: null, o3: null, co: null, so2: null },
+        hourly: [],
+        daily: [],
+        historical7d: [],
+        sources,
+        isLive: false,
+        providerStatus: 'unavailable',
+      };
+    }
+
     const isHighSmogCity = /delhi|noida|gurugram|lucknow|kolkata/i.test(params.city);
     const isModerateCity = /mumbai|pune|hyderabad|chennai|bengaluru/i.test(params.city);
     const basePm25 = isHighSmogCity ? 168 : isModerateCity ? 64 : 28;
@@ -286,14 +339,14 @@ export async function fetchAirQualityFromProviders(params: {
     };
 
     sources.push({
-      id: 'cpcb-reference-baseline',
-      name: 'CPCB / Open-Meteo Calibrated Reference Baseline (Offline Fallback)',
+      id: 'cpcb-demo-baseline',
+      name: 'Offline Demo Reference Baseline (Not Live Measurement)',
       providerUrl: 'https://cpcb.nic.in/',
       dataType: 'reference_station',
       timestamp: new Date().toISOString(),
-      latencyMs: 12,
+      latencyMs: 0,
       status: 'fallback',
-      coverageNote: `Reference winter telemetry baseline for ${params.city}`,
+      coverageNote: `Explicit offline demo seasonal baseline for ${params.city}; do not use for live alerts.`,
     });
 
     const now = new Date();
@@ -414,12 +467,22 @@ export async function fetchAirQualityFromProviders(params: {
     });
   }
 
+  const isLive = openMeteoRes.ok || hasObservedSource;
+  const providerStatus = hasObservedSource
+    ? 'observed'
+    : openMeteoRes.ok
+    ? 'model_forecast'
+    : params.allowDemoFallback
+    ? 'demo'
+    : 'unavailable';
+
   return {
     pollutants,
     hourly: hourlyPoints,
     daily: dailyPoints,
     historical7d: historicalPoints,
     sources,
-    isLive: openMeteoRes.ok,
+    isLive,
+    providerStatus,
   };
 }

@@ -366,6 +366,53 @@ export default function ProfilePage() {
                 </span>
               </div>
             )}
+
+            <div className="mt-5 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch('/api/auth', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'export_account' }),
+                  });
+                  if (!res.ok) return;
+                  const blob = await res.blob();
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `aircare-account-export-${new Date().toISOString().split('T')[0]}.json`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold cursor-pointer"
+              >
+                Export Account JSON
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (
+                    !window.confirm(
+                      'Delete this signed-in account and clear its isolated profile? Demo presets cannot be deleted.'
+                    )
+                  ) {
+                    return;
+                  }
+                  const res = await fetch('/api/auth', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'delete_account' }),
+                  });
+                  if (res.ok) {
+                    window.location.href = '/login';
+                  }
+                }}
+                className="px-3.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 font-semibold cursor-pointer"
+              >
+                Delete Account Data
+              </button>
+            </div>
           </div>
         </div>
       </form>

@@ -8,6 +8,8 @@ export interface GeocodedLocation {
   lon: number;
   isIndia: boolean;
   source: string;
+  resolved?: boolean;
+  resolutionNote?: string;
 }
 
 /**
@@ -120,6 +122,78 @@ export const KNOWN_CITIES: Record<string, GeocodedLocation> = {
     country: 'India',
     lat: 26.8467,
     lon: 80.9462,
+    isIndia: true,
+    source: 'CPCB / Nominatim Reference Index',
+  },
+  ranchi: {
+    city: 'Ranchi',
+    region: 'Jharkhand',
+    country: 'India',
+    lat: 23.3441,
+    lon: 85.3096,
+    isIndia: true,
+    source: 'CPCB / Nominatim Reference Index',
+  },
+  patna: {
+    city: 'Patna',
+    region: 'Bihar',
+    country: 'India',
+    lat: 25.5941,
+    lon: 85.1376,
+    isIndia: true,
+    source: 'CPCB / Nominatim Reference Index',
+  },
+  jaipur: {
+    city: 'Jaipur',
+    region: 'Rajasthan',
+    country: 'India',
+    lat: 26.9124,
+    lon: 75.7873,
+    isIndia: true,
+    source: 'CPCB / Nominatim Reference Index',
+  },
+  ahmedabad: {
+    city: 'Ahmedabad',
+    region: 'Gujarat',
+    country: 'India',
+    lat: 23.0225,
+    lon: 72.5714,
+    isIndia: true,
+    source: 'CPCB / Nominatim Reference Index',
+  },
+  chandigarh: {
+    city: 'Chandigarh',
+    region: 'Punjab / Haryana',
+    country: 'India',
+    lat: 30.7333,
+    lon: 76.7794,
+    isIndia: true,
+    source: 'CPCB / Nominatim Reference Index',
+  },
+  kochi: {
+    city: 'Kochi',
+    region: 'Kerala',
+    country: 'India',
+    lat: 9.9312,
+    lon: 76.2673,
+    isIndia: true,
+    source: 'CPCB / Nominatim Reference Index',
+  },
+  bhopal: {
+    city: 'Bhopal',
+    region: 'Madhya Pradesh',
+    country: 'India',
+    lat: 23.2599,
+    lon: 77.4126,
+    isIndia: true,
+    source: 'CPCB / Nominatim Reference Index',
+  },
+  varanasi: {
+    city: 'Varanasi',
+    region: 'Uttar Pradesh',
+    country: 'India',
+    lat: 25.3176,
+    lon: 82.9739,
     isIndia: true,
     source: 'CPCB / Nominatim Reference Index',
   },
@@ -246,29 +320,42 @@ export async function resolveLocationQuery(query: string): Promise<GeocodedLocat
 
   const normalized = raw.toLowerCase();
   if (KNOWN_CITIES[normalized]) {
-    return KNOWN_CITIES[normalized];
+    return { ...KNOWN_CITIES[normalized], resolved: true };
   }
 
   for (const [key, loc] of Object.entries(KNOWN_CITIES)) {
     if (normalized.includes(key)) {
-      return loc;
+      return { ...loc, resolved: true };
     }
   }
 
   const encoded = encodeURIComponent(raw);
   const url = `https://nominatim.openstreetmap.org/search?q=${encoded}&format=json&addressdetails=1&limit=1`;
-  const res = await safeExternalFetch<NominatimItem[]>(url, { timeoutMs: 3500 });
+  const res = await safeExternalFetch<NominatimItem[]>(url, { timeoutMs: 3800 });
 
   if (res.ok && res.data && res.data.length > 0) {
     const item = res.data[0];
-    return parseNominatimAddress(
-      item,
-      raw,
-      parseFloat(item.lat),
-      parseFloat(item.lon),
-      'OpenStreetMap Nominatim Live API'
-    );
+    return {
+      ...parseNominatimAddress(
+        item,
+        raw,
+        parseFloat(item.lat),
+        parseFloat(item.lon),
+        'OpenStreetMap Nominatim Live API'
+      ),
+      resolved: true,
+    };
   }
 
-  return KNOWN_CITIES.delhi;
+  return {
+    city: raw,
+    region: 'Unverified Location',
+    country: 'Unknown',
+    lat: 0,
+    lon: 0,
+    isIndia: false,
+    source: 'Nominatim Resolution Unavailable',
+    resolved: false,
+    resolutionNote: `Could not verify geographic coordinates for "${raw}". AirCare AI withholds unverified or substituted telemetry.`,
+  };
 }

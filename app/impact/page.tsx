@@ -19,6 +19,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { DepartureTimingCard } from '@/components/impact/DepartureTimingCard';
 import { useAirCare } from '@/components/layout/AirCareProvider';
 import {
   compareTransportationModes,
@@ -199,7 +200,17 @@ export default function ImpactPage() {
                     {opt.co2SavedGrams > 0 ? `-${opt.co2SavedGrams} g` : 'Baseline'}
                   </td>
                   <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-800">
-                    ~{opt.inCabinPm25Estimate} µg/m³ ({opt.exposureLevel})
+                    <div>
+                      ~{opt.inCabinPm25Estimate} µg/m³ ({opt.exposureLevel})
+                    </div>
+                    {opt.tripDoseUg !== undefined && (
+                      <div className="text-[11px] text-slate-500">
+                        ~{opt.tripDoseUg} µg dose ·{' '}
+                        {(opt.doseSavingsPct ?? 0) > 0
+                          ? `-${opt.doseSavingsPct}%`
+                          : `+${Math.abs(opt.doseSavingsPct ?? 0)}%`}
+                      </div>
+                    )}
                   </td>
                   <td className="py-3.5 pl-4 text-slate-600 max-w-md">
                     <div className="flex items-start gap-1.5">
@@ -220,6 +231,14 @@ export default function ImpactPage() {
           </table>
         </div>
       </div>
+
+      <DepartureTimingCard
+        hourly={snapshot?.hourly ?? []}
+        distanceKm={distanceKm}
+        baselineModeLabel={baselineMode}
+        recommendedOption={comparisons.find((c) => c.isRecommended)}
+        baselineOption={comparisons.find((c) => c.modeKey === baselineMode)}
+      />
 
       {/* Bottom Split: Log New Sustainable Journey + Historical Impact Log & Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

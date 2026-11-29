@@ -224,6 +224,9 @@ export function AirCareProvider({ children }: { children: React.ReactNode }) {
         currentPm25: envData.pollutants.pm25,
         currentAqi: envData.indianAqi.aqi,
         thresholdPm25: configuredThresholdPm25,
+        verificationStatus: envData.verification?.status,
+        quietHoursStart: prefs?.quietHoursStart,
+        quietHoursEnd: prefs?.quietHoursEnd,
         lastAlertKey: lastAlertMetaRef.current.key,
         lastAlertTimestampMs: lastAlertMetaRef.current.timestampMs,
         forceNotify,
@@ -290,6 +293,10 @@ export function AirCareProvider({ children }: { children: React.ReactNode }) {
             aqiValue: envData.indianAqi.aqi,
             pm25Value: evaluation.currentPm25,
             thresholdPm25: evaluation.thresholdPm25,
+            source: envData.verification?.sourceName,
+            observedAt: envData.verification?.observedAt,
+            verificationStatus: envData.verification?.status,
+            recommendedAction: envData.indianAqi.healthAdvisory.outdoorExercise,
             severity: evaluation.severity,
             forceCreate: forceNotify,
           }),
@@ -465,11 +472,7 @@ export function AirCareProvider({ children }: { children: React.ReactNode }) {
           void evaluateAndDispatchPm25Notification(envData, loadedProfile, false);
         }
         setLoadingSnapshot(false);
-
-        // Auto-fetch live GPS location first unless user already chose a manual city
-        if (!savedManualCity && typeof window !== 'undefined' && 'geolocation' in navigator) {
-          void detectLiveLocation();
-        }
+        // Never auto-prompt geolocation on initial load (mobile first-visit UX shows city status first; GPS runs when user clicks Live GPS).
       })
       .catch(() => {
         if (active) setLoadingSnapshot(false);
@@ -477,7 +480,7 @@ export function AirCareProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [evaluateAndDispatchPm25Notification, detectLiveLocation]);
+  }, [evaluateAndDispatchPm25Notification]);
 
   // Real-time background polling mechanism for PM2.5 threshold monitoring
   const pollingIntervalSeconds = profile?.notificationPrefs?.pollingIntervalSeconds ?? 30;
@@ -634,6 +637,11 @@ export function AirCareProvider({ children }: { children: React.ReactNode }) {
           JSON.stringify({ authenticated: true, role, name: nextName, email: nextEmail })
         );
       }
+      void fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'demo_signin', role, name: nextName, email: nextEmail }),
+      });
     },
     []
   );
@@ -646,6 +654,11 @@ export function AirCareProvider({ children }: { children: React.ReactNode }) {
         JSON.stringify({ authenticated: false, role: currentRole })
       );
     }
+    void fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    });
   }, [currentRole]);
 
   const deleteSavedRecommendation = useCallback(

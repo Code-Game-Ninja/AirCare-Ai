@@ -2,18 +2,33 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAppStore } from '@/lib/database/store';
 import { discoverEnvironmentalAPIsForRequirement } from '@/lib/integrations/api-discovery';
 import { validateSafeExternalUrl } from '@/lib/security/ssrf';
+import { getSessionFromRequest } from '@/lib/security/auth';
 
 export async function GET() {
   const store = getAppStore();
+  const pm = store.pilotMetrics;
+  const totalOrch = Math.max(0, pm.orchestrationsTotal);
+  const nonCacheOrch = Math.max(0, pm.freshResponses + pm.staleResponses + pm.unavailableResponses + pm.demoResponses);
+  const cacheHitRatioPercent =
+    totalOrch > 0 ? Math.round((pm.cacheHits / totalOrch) * 100) : 0;
+  const freshRatePercent =
+    nonCacheOrch > 0 ? Math.round((pm.freshResponses / nonCacheOrch) * 100) : 0;
+  const cityResolutionPercent =
+    pm.cityLookupsTotal > 0
+      ? Math.round((pm.cityLookupsResolved / pm.cityLookupsTotal) * 100)
+      : 0;
+
   return NextResponse.json({
     connectors: store.connectors,
     discoveredCandidates: store.discoveredCandidates,
     requestLogs: store.requestLogs,
     userDirectory: store.userDirectory,
     adminActionLogs: store.adminActionLogs,
+    pilotMetrics: pm,
     systemHealth: {
-      uptimePercent: 99.94,
-      cacheHitRatioPercent: 68,
+      freshRatePercent,
+      cacheHitRatioPercent,
+      cityResolutionPercent,
       activeConnectors: store.connectors.filter((c) => c.enabled).length,
       pendingApprovals: store.discoveredCandidates.filter(
         (d) => d.status === 'pending_admin_approval'
@@ -27,13 +42,14 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const store = getAppStore();
-    const actorRole = (req.headers.get('x-aircare-role') || body.actorRole || 'admin') as
+    const cookieSession = getSessionFromRequest(req);
+    const actorRole = (cookieSession?.role || req.headers.get('x-aircare-role') || body.actorRole || 'user') as
       | 'admin'
       | 'demo_admin'
       | 'moderator'
       | 'user'
       | 'commuter';
-    const actorName = String(req.headers.get('x-aircare-name') || body.actorName || store.profile.name);
+    const actorName = String(cookieSession?.name || req.headers.get('x-aircare-name') || body.actorName || store.profile.name);
 
     // Enforce read-only protection for Demo Admin and non-admin roles on mutating admin actions
     const mutatingActions = new Set([

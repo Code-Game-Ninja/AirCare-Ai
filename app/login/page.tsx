@@ -17,6 +17,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useAirCare } from '@/components/layout/AirCareProvider';
+import { PasswordSignInForm } from '@/components/auth/PasswordSignInForm';
 import { UserRole } from '@/types';
 
 const ROLE_CARDS: Array<{
@@ -191,14 +192,18 @@ export default function LoginPage() {
                 className="text-2xl font-semibold text-slate-950"
                 style={{ fontFamily: 'var(--font-display), sans-serif' }}
               >
-                Direct Login &amp; Roles
+                Sign In &amp; Demo Role Switcher
               </h1>
               <p className="text-xs text-slate-500 mt-1">
-                Pick a role with distinct permissions or sign in below.{' '}
+                Sign in with a registered email &amp; password below, or launch a Sandbox Demo Role preview.{' '}
                 <Link href="/signup" className="text-sky-700 font-semibold hover:underline">
-                  Need an account? Sign up →
+                  Create an account →
                 </Link>
               </p>
+            </div>
+
+            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mb-2">
+              Demo Role Previews (Sandbox)
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
@@ -238,52 +243,59 @@ export default function LoginPage() {
               })}
             </div>
 
-            <form
-              onSubmit={handleCustomLogin}
-              className="pt-5 border-t border-slate-200/80 space-y-3"
-            >
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                <Lock className="w-3.5 h-3.5 text-slate-500" />
-                <span>Direct Account Login</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Name (optional)"
-                  className="px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
-                />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email (optional)"
-                  className="px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <select
-                  value={selectedRole}
-                  onChange={(e) => setSelectedRole(e.target.value as UserRole)}
-                  aria-label="Select login role"
-                  className="flex-1 min-w-[180px] px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium"
-                >
-                  <option value="demo_admin">Demo Admin (View Only)</option>
-                  <option value="admin">Full Admin</option>
-                  <option value="moderator">Moderator (Alerts &amp; Community)</option>
-                  <option value="user">Resident User</option>
-                  <option value="commuter">Commuter / Guest</option>
-                </select>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-slate-950 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Direct Sign In</span>
-                </button>
-              </div>
-            </form>
+            <PasswordSignInForm />
+
+            <details className="mt-4 pt-3 border-t border-slate-100 text-xs">
+              <summary className="cursor-pointer font-medium text-slate-500 hover:text-slate-800 select-none">
+                Sandbox Demo Quick-Fill (No Password)
+              </summary>
+              <form
+                onSubmit={handleCustomLogin}
+                className="mt-3 space-y-3"
+              >
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+                  <Lock className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Demo Role Override</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Display Name (optional)"
+                    className="px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                  />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Demo Email (optional)"
+                    className="px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <select
+                    value={selectedRole}
+                    onChange={(e) => setSelectedRole(e.target.value as UserRole)}
+                    aria-label="Select demo login role"
+                    className="flex-1 min-w-[180px] px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium"
+                  >
+                    <option value="demo_admin">Demo Admin (View Only)</option>
+                    <option value="admin">Full Admin (Sandbox)</option>
+                    <option value="moderator">Moderator (Alerts &amp; Community)</option>
+                    <option value="user">Resident User</option>
+                    <option value="commuter">Commuter / Guest</option>
+                  </select>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Launch Demo Role</span>
+                  </button>
+                </div>
+              </form>
+            </details>
           </div>
         </div>
       </motion.div>

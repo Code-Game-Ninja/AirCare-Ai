@@ -17,26 +17,45 @@ import { AppShell } from '@/components/layout/AppShell';
 import { useAirCare } from '@/components/layout/AirCareProvider';
 import { APIConnectorConfig } from '@/types';
 
-const AI_TOOL_USAGE_STATS = [
-  { tool: 'getAirQuality', calls: 412, avgMs: 118 },
-  { tool: 'getPollutionForecast', calls: 318, avgMs: 124 },
-  { tool: 'getWeather', calls: 294, avgMs: 96 },
-  { tool: 'getUserLocation', calls: 280, avgMs: 42 },
-  { tool: 'recommendIndoorProtection', calls: 195, avgMs: 14 },
-  { tool: 'compareTransportationOptions', calls: 176, avgMs: 19 },
-  { tool: 'generateDailyRoutine', calls: 154, avgMs: 28 },
-];
+interface PilotMetricsSummary {
+  orchestrationsTotal: number;
+  freshResponses: number;
+  cachedResponses: number;
+  unavailableResponses: number;
+  cityResolutionAttempts: number;
+  cityResolutionsSucceeded: number;
+  alertsDelivered: number;
+  planRegenerations: number;
+}
 
 export default function AdminAnalyticsPage() {
   const { currentRole, canAccessAdmin, signInDemoUser } = useAirCare();
   const [connectors, setConnectors] = useState<APIConnectorConfig[]>([]);
+  const [pilotMetrics, setPilotMetrics] = useState<PilotMetricsSummary | null>(null);
 
   useEffect(() => {
     fetch('/api/admin/integrations')
       .then((r) => r.json())
-      .then((data) => setConnectors(data.connectors || []))
+      .then((data) => {
+        setConnectors(data.connectors || []);
+        if (data.systemHealth?.pilotMetrics) {
+          setPilotMetrics(data.systemHealth.pilotMetrics);
+        }
+      })
       .catch(() => {});
   }, []);
+
+  const measuredCounters = pilotMetrics
+    ? [
+        { metric: 'Total Orchestrations', count: pilotMetrics.orchestrationsTotal, scope: 'Live telemetry calls' },
+        { metric: 'Fresh Responses', count: pilotMetrics.freshResponses, scope: 'Observed/Model upstream' },
+        { metric: 'Cache Hits', count: pilotMetrics.cachedResponses, scope: 'Served from warm cache' },
+        { metric: 'Unavailable Blocks', count: pilotMetrics.unavailableResponses, scope: 'Safely withheld outages' },
+        { metric: 'City Resolutions OK', count: pilotMetrics.cityResolutionsSucceeded, scope: `of ${pilotMetrics.cityResolutionAttempts} attempts` },
+        { metric: 'Alerts Delivered', count: pilotMetrics.alertsDelivered, scope: 'Verified dispatches' },
+        { metric: 'Plan Regenerations', count: pilotMetrics.planRegenerations, scope: 'Forecast routine runs' },
+      ]
+    : [];
 
   if (!canAccessAdmin) {
     return (
@@ -139,25 +158,25 @@ export default function AdminAnalyticsPage() {
           </div>
         </div>
 
-        {/* Right 6 Cols: AI Agent Tool Invocation Distribution */}
+        {/* Right 6 Cols: Measured Runtime Telemetry Counters */}
         <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6">
           <h2
             className="text-base font-bold text-slate-900 mb-1"
             style={{ fontFamily: 'var(--font-display), sans-serif' }}
           >
-            AI Assistant Autonomous Tool Invocation Frequency
+            Measured Pilot Telemetry Counters
           </h2>
           <p className="text-xs text-slate-500 mb-4">
-            Breakdown of server-side environmental tools automatically selected by the AI agent.
+            Real in-memory runtime counters recorded since server boot (zero synthetic traffic numbers).
           </p>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={AI_TOOL_USAGE_STATS}
+                data={measuredCounters}
                 margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="tool" tick={{ fontSize: 10, fill: '#64748B' }} />
+                <XAxis dataKey="metric" tick={{ fontSize: 10, fill: '#64748B' }} />
                 <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
                 <Tooltip
                   contentStyle={{
@@ -168,8 +187,8 @@ export default function AdminAnalyticsPage() {
                   }}
                 />
                 <Bar
-                  dataKey="calls"
-                  name="Tool Invocations"
+                  dataKey="count"
+                  name="Observed Events"
                   fill="#059669"
                   radius={[6, 6, 0, 0]}
                 />
@@ -185,28 +204,26 @@ export default function AdminAnalyticsPage() {
           className="text-base font-bold text-slate-900 mb-4"
           style={{ fontFamily: 'var(--font-display), sans-serif' }}
         >
-          Tool Latency & Reliability Audit
+          Live Telemetry &amp; Guardrail Ledger
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 text-xs text-slate-500">
-                <th className="py-2.5 pr-4 font-medium">AI Tool Name</th>
-                <th className="py-2.5 px-3 font-medium text-right">Invocations (7d)</th>
-                <th className="py-2.5 pl-3 font-medium text-right">Mean Execution Latency</th>
+                <th className="py-2.5 pr-4 font-medium">Runtime Signal</th>
+                <th className="py-2.5 px-3 font-medium">Verification Scope</th>
+                <th className="py-2.5 pl-3 font-medium text-right">Observed Count</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {AI_TOOL_USAGE_STATS.map((row) => (
-                <tr key={row.tool} className="hover:bg-slate-50">
+              {measuredCounters.map((row) => (
+                <tr key={row.metric} className="hover:bg-slate-50">
                   <td className="py-3 pr-4 font-mono font-semibold text-slate-900">
-                    {row.tool}()
+                    {row.metric}
                   </td>
-                  <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-800">
-                    {row.calls}
-                  </td>
+                  <td className="py-3 px-3 text-slate-600">{row.scope}</td>
                   <td className="py-3 pl-3 text-right font-mono tabular-nums text-emerald-900">
-                    {row.avgMs} ms
+                    {row.count}
                   </td>
                 </tr>
               ))}

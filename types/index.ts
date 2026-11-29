@@ -1,5 +1,24 @@
 export type AQIScale = 'IN_CPCB' | 'US_EPA';
 
+export type VerificationStatus =
+  | 'observed'
+  | 'model_forecast'
+  | 'stale'
+  | 'demo'
+  | 'unavailable';
+
+export interface DataVerificationMeta {
+  status: VerificationStatus;
+  label: 'Observed' | 'Model forecast' | 'Stale' | 'Demo' | 'Unavailable';
+  sourceName: string;
+  observedAt: string;
+  ageMinutes: number | null;
+  locationResolved: boolean;
+  canTriggerLiveAlerts: boolean;
+  averagingNote: string;
+  reason?: string;
+}
+
 export type AQICategory =
   | 'Good'
   | 'Satisfactory'
@@ -98,6 +117,8 @@ export interface MonitoringStation {
   agency: string; // e.g. 'CPCB / DPCC', 'MPCB', 'KSPCB', 'OpenAQ Reference'
   lastUpdated: string;
   isLive: boolean;
+  verificationStatus?: VerificationStatus;
+  concentrationMethod?: 'measured_ugm3' | 'epa_iaqi_inverted' | 'model_estimated';
   pollutants: PollutantReadings;
   indianAqi: number;
   usAqi: number;
@@ -123,6 +144,8 @@ export interface EnvironmentalSnapshot {
     lat: number;
     lon: number;
     isIndia: boolean;
+    resolved?: boolean;
+    resolutionNote?: string;
   };
   pollutants: PollutantReadings;
   indianAqi: AQIResult;
@@ -133,6 +156,7 @@ export interface EnvironmentalSnapshot {
   historical7d: DailyForecastPoint[];
   stations: MonitoringStation[];
   sources: DataSourceAttribution[];
+  verification: DataVerificationMeta;
   fetchedAt: string;
   dataFreshness: string;
   missingDataIndicators: string[];
@@ -146,6 +170,24 @@ export interface FamilyMemberGroup {
 }
 
 export type UserRole = 'admin' | 'demo_admin' | 'moderator' | 'user' | 'commuter';
+
+export interface SavedPlaceSchedule {
+  id: string;
+  label: 'Home' | 'School' | 'Work' | 'Other';
+  city: string;
+  thresholdPm25: number;
+  usualTime?: string;
+}
+
+export interface SavedIndoorRoomPlan {
+  id: string;
+  roomName: string;
+  areaSqFt: number;
+  ceilingHeightFt: number;
+  targetAch: number;
+  requiredCadrM3h: number;
+  filterReminderDate: string;
+}
 
 export interface UserLifestyleProfile {
   id: string;
@@ -167,6 +209,8 @@ export interface UserLifestyleProfile {
   indoorEquipment: ('hepa_purifier' | 'exhaust_fan' | 'ac_with_filter' | 'air_quality_monitor' | 'sealed_windows')[];
   householdNotes: string;
   familyMembers: FamilyMemberGroup[];
+  savedPlaces?: SavedPlaceSchedule[];
+  indoorRooms?: SavedIndoorRoomPlan[];
   notificationPrefs: {
     severeSmogAlerts: boolean;
     forecastDeterioration: boolean;
@@ -176,6 +220,9 @@ export interface UserLifestyleProfile {
     thresholdPm25?: number;
     desktopNotificationsEnabled?: boolean;
     pollingIntervalSeconds?: number;
+    quietHoursStart?: string;
+    quietHoursEnd?: string;
+    backgroundPushOptIn?: boolean;
   };
   updatedAt: string;
 }
@@ -199,6 +246,8 @@ export interface DailyRoutinePlan {
   summary: string;
   bestOutdoorWindow: string;
   bestVentilationWindow: string;
+  hasSuitableWindow?: boolean;
+  bestWindowNote?: string;
   streakDays: number;
   activities: RoutineActivityItem[];
 }
@@ -211,6 +260,8 @@ export interface TransportOptionComparison {
   co2SavedGrams: number;
   exposureLevel: 'Low' | 'Moderate' | 'High' | 'Hazardous';
   inCabinPm25Estimate: number;
+  tripDoseUg?: number;
+  doseSavingsPct?: number;
   isRecommended: boolean;
   safetyLockActive: boolean;
   safetyReason: string;
@@ -256,6 +307,10 @@ export interface AlertNotificationItem {
   aqiValue?: number;
   pm25Value?: number;
   thresholdPm25?: number;
+  source?: string;
+  observedAt?: string;
+  verificationStatus?: VerificationStatus;
+  recommendedAction?: string;
   timestamp: string;
   read: boolean;
   actionLabel?: string;
@@ -349,5 +404,8 @@ export interface AIEnvironmentalResponse {
   };
   warnings: string[];
   limitations: string[];
+  confidence?: 'high' | 'moderate' | 'low';
+  confidence_reason?: string;
+  citations?: string[];
   tool_traces?: ToolCallTrace[];
 }

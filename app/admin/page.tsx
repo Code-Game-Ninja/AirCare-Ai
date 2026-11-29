@@ -31,11 +31,18 @@ export default function AdminDashboardPage() {
   const [userDirectory, setUserDirectory] = useState<DirectoryUserRecord[]>([]);
   const [adminActionLogs, setAdminActionLogs] = useState<AdminActionLogEntry[]>([]);
   const [health, setHealth] = useState<{
-    uptimePercent: number;
+    freshRatePercent?: number;
+    cityResolutionPercent?: number;
     cacheHitRatioPercent: number;
     activeConnectors: number;
     pendingApprovals: number;
     ssrfProtectionStatus: string;
+    pilotMetrics?: {
+      orchestrationsTotal: number;
+      freshResponses: number;
+      alertsDelivered: number;
+      planRegenerations: number;
+    };
   } | null>(null);
 
   useEffect(() => {
@@ -145,14 +152,20 @@ export default function AdminDashboardPage() {
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="text-xs text-slate-500">Orchestrator Cache Hit Ratio</div>
+          <div className="text-xs text-slate-500">Fresh Telemetry &amp; Cache Ratio</div>
           <div
             className="text-3xl font-bold text-emerald-900 tabular-nums mt-1"
             style={{ fontFamily: 'var(--font-mono), monospace' }}
           >
-            {health?.cacheHitRatioPercent ?? 68}%
+            {health?.freshRatePercent ?? 0}%{' '}
+            <span className="text-sm font-normal text-slate-500">
+              (Cache {health?.cacheHitRatioPercent ?? 0}%)
+            </span>
           </div>
-          <div className="text-xs text-slate-500 mt-1">5-min TTL prevents upstream rate limit</div>
+          <div className="text-xs text-slate-500 mt-1">
+            City resolve: {health?.cityResolutionPercent ?? 0}% · Alerts sent:{' '}
+            {health?.pilotMetrics?.alertsDelivered ?? 0}
+          </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">

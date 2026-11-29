@@ -106,6 +106,11 @@ export function compareTransportationModes(params: {
 
   const isSmogUnsafeForActive = params.outdoorAqi > 150 || params.outdoorPm25 > 65;
   const isSevereSmog = params.outdoorAqi > 200 || params.outdoorPm25 > 90;
+  const baseSpec = EMISSION_FACTORS_G_PER_KM[baselineKey];
+  const baselineMinutes = Math.max(5, Math.round((distance / baseSpec.avgSpeedKmh) * 60));
+  const baselineIntakeRate = baselineKey === 'cycling' ? 28 : baselineKey === 'walking' ? 18 : 9; // L/min
+  const baselineDoseUg =
+    params.outdoorPm25 * baseSpec.infiltrationRatio * (baselineIntakeRate / 1000) * baselineMinutes;
 
   return modesToCompare.map((modeKey) => {
     const spec = EMISSION_FACTORS_G_PER_KM[modeKey];
@@ -113,6 +118,12 @@ export function compareTransportationModes(params: {
     const co2SavedGrams = Math.max(0, baselineCo2 - co2Grams);
     const estimatedMinutes = Math.max(5, Math.round((distance / spec.avgSpeedKmh) * 60));
     const effectivePm25Dose = Math.round(params.outdoorPm25 * spec.infiltrationRatio);
+    const intakeLPerMin = modeKey === 'cycling' ? 28 : modeKey === 'walking' ? 18 : 9;
+    const tripDoseUg = Number(
+      (params.outdoorPm25 * spec.infiltrationRatio * (intakeLPerMin / 1000) * estimatedMinutes).toFixed(1)
+    );
+    const doseSavingsPct =
+      baselineDoseUg > 0 ? Math.round(((baselineDoseUg - tripDoseUg) / baselineDoseUg) * 100) : 0;
 
     const isActiveMode = modeKey === 'cycling' || modeKey === 'walking';
     const tooFarForWalking = modeKey === 'walking' && distance > 4.5;
@@ -140,7 +151,7 @@ export function compareTransportationModes(params: {
     } else if (modeKey === 'car_petrol') {
       safetyReason = 'Baseline high-emission single-occupancy vehicle; use internal AC recirculation if driven.';
     } else if (modeKey === 'metro') {
-      safetyReason = 'Lowest personal PM2.5 exposure and 87% lower CO2 emissions than driving solo.';
+      safetyReason = `Lowest personal PM2.5 dose (~${tripDoseUg} µg over ${estimatedMinutes}m vs ${baselineDoseUg.toFixed(1)} µg on ${baseSpec.label}; ${doseSavingsPct > 0 ? `${doseSavingsPct}% lower cumulative intake` : 'lowest intake'}) and ${baselineCo2 > 0 ? Math.round((co2SavedGrams / baselineCo2) * 100) : 0}% lower CO2 than your baseline.`;
     }
 
     const isRecommended =
@@ -157,6 +168,8 @@ export function compareTransportationModes(params: {
       co2SavedGrams,
       exposureLevel,
       inCabinPm25Estimate: effectivePm25Dose,
+      tripDoseUg,
+      doseSavingsPct,
       isRecommended,
       safetyLockActive,
       safetyReason,

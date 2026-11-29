@@ -119,12 +119,81 @@ export async function runEnvironmentalAIAgent(params: {
   const lowestHour = [...snapshot.hourly].sort((a, b) => a.indianAqi - b.indianAqi)[0];
   const peakHour = [...snapshot.hourly].sort((a, b) => b.indianAqi - a.indianAqi)[0];
 
-  // Build deterministic concise baseline structured response grounded in live snapshot
+  const vStatus = snapshot.verification.status;
+  const confidence: AIEnvironmentalResponse['confidence'] =
+    vStatus === 'observed'
+      ? 'high'
+      : vStatus === 'model_forecast'
+      ? 'moderate'
+      : 'low';
+
+  const confidenceReason =
+    snapshot.verification.reason ||
+    (vStatus === 'observed'
+      ? `Verified live measurement from ${snapshot.verification.sourceName} (${snapshot.verification.ageMinutes ?? 0} min ago).`
+      : vStatus === 'model_forecast'
+      ? `Based on atmospheric model forecast (${snapshot.verification.sourceName}); no direct street-level monitor nearby.`
+      : `Low confidence (${snapshot.verification.label}): do not treat as real-time telemetry.`);
+
+  const citations = snapshot.sources.map(
+    (s) => `${s.name} [${s.dataType} · ${new Date(s.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]`
+  );
+
+  // Strict unverified-data & unresolved-location guardrail: refuse to fabricate live readings
+  if (vStatus === 'unavailable' || snapshot.location.resolved === false) {
+    return {
+      answer: `I cannot verify live air quality readings for **${targetCity}** right now (${snapshot.verification.reason || 'telemetry feeds unreachable'}). To avoid giving unsafe time-sensitive advice from an offline guess or another city, live AQI recommendations are paused.`,
+      location: `${snapshot.location.city}, ${snapshot.location.region}`,
+      air_quality: {
+        scale: snapshot.location.isIndia ? 'Indian CPCB National AQI' : 'US EPA AQI',
+        aqi: 0,
+        category: 'Unavailable',
+        pm25: null,
+        pm10: null,
+        dominant_pollutant: 'Unavailable',
+        observed_or_forecast: 'Unavailable',
+      },
+      data_sources: snapshot.sources.map((s) => `${s.name} (${s.status})`),
+      data_freshness: snapshot.dataFreshness,
+      risk_explanation:
+        'AirCare AI withholds severity claims when location verification or environmental feeds fail.',
+      recommendations: [],
+      daily_plan: [],
+      indoor_safety: [
+        'Keep True HEPA H13 filtration ready indoors while waiting for verified outdoor telemetry.',
+      ],
+      commute_alternatives: [],
+      environmental_impact: {
+        potential_daily_co2_avoided_g: 0,
+        exposure_reduction_estimate: 'Unavailable until live baseline is restored.',
+        distinction_note:
+          'Personal CO2 reductions depend on distance and baseline vehicle; ambient PM2.5 verification is offline.',
+      },
+      warnings: [
+        `Verification Failed (${snapshot.verification.label}): ${snapshot.verification.reason || 'Upstream providers offline.'}`,
+      ],
+      limitations: [
+        ...snapshot.missingDataIndicators,
+        'Time-sensitive safety guidance is withheld until verified coordinates and provider telemetry return.',
+      ],
+      confidence: 'low',
+      confidence_reason: confidenceReason,
+      citations,
+      tool_traces: toolTraces,
+    };
+  }
+
+  // Build deterministic concise baseline structured response grounded in verified snapshot
   const metroSavedG = transportOptions.find((t) => t.modeKey === 'metro')?.co2SavedGrams ?? 2100;
+  const staleCaveat =
+    vStatus === 'stale' || vStatus === 'demo'
+      ? `\n\n> **Note (${snapshot.verification.label}):** ${confidenceReason}`
+      : '';
+
   const baselineStructured: AIEnvironmentalResponse = {
     answer: isSmallTalk
-      ? `Hi! I'm **AirCare AI** (powered by Gemini). Right now in **${snapshot.location.city}**, CPCB AQI is **${snapshot.indianAqi.aqi} (${snapshot.indianAqi.category})** and PM2.5 is **${snapshot.pollutants.pm25 ?? 'N/A'} µg/m³**. Ask me anything about outdoor safety, today's air, indoor HEPA setup, or commuting!`
-      : `**${snapshot.indianAqi.aqi > 150 ? 'Limit outdoor exertion right now' : 'Conditions are manageable outdoors'}** in **${snapshot.location.city}** — CPCB AQI **${snapshot.indianAqi.aqi} (${snapshot.indianAqi.category})**, PM2.5 **${snapshot.pollutants.pm25 ?? 'N/A'} µg/m³**.\n\n- **Now:** Wind ${snapshot.weather.windSpeedKmh} km/h at ${snapshot.weather.temperatureC}°C (${snapshot.weather.inversionRisk.toLowerCase()} inversion risk).\n- **Best Window:** Target **${lowestHour?.hourLabel || '14:00'}** (AQI ~**${lowestHour?.indianAqi || Math.round(snapshot.indianAqi.aqi * 0.65)}**) for brief ventilation or essential errands.\n- **Quick Action:** Run a **${hepaSpec.requiredCadrM3h} m³/h** HEPA H13 purifier indoors (−75–85% PM2.5) and pick Metro over solo car (−**${metroSavedG} g CO2**).`,
+      ? `Hi! I'm **AirCare AI** (powered by Gemini). In **${snapshot.location.city}** (${snapshot.verification.label}), CPCB AQI is **${snapshot.indianAqi.aqi} (${snapshot.indianAqi.category})** and PM2.5 is **${snapshot.pollutants.pm25 ?? 'N/A'} µg/m³**. Ask me about outdoor safety, today's plan, HEPA sizing, or commuting!${staleCaveat}`
+      : `**${snapshot.indianAqi.aqi > 150 ? 'Limit outdoor exertion right now' : 'Conditions are manageable outdoors'}** in **${snapshot.location.city}** *(${snapshot.verification.label} · ${snapshot.verification.ageMinutes ?? 0}m old)* — CPCB AQI **${snapshot.indianAqi.aqi} (${snapshot.indianAqi.category})**, PM2.5 **${snapshot.pollutants.pm25 ?? 'N/A'} µg/m³**.\n\n- **Now:** Wind ${snapshot.weather.windSpeedKmh} km/h at ${snapshot.weather.temperatureC}°C (${snapshot.weather.inversionRisk.toLowerCase()} inversion risk).\n- **Best Window:** ${lowestHour ? `Lowest projected hour is **${lowestHour.hourLabel}** (AQI ~**${lowestHour.indianAqi}**)` : 'No forecast window available'}.\n- **Quick Action:** Run a **${hepaSpec.requiredCadrM3h} m³/h** HEPA H13 purifier indoors (assumed ~75–85% drop in sealed rooms) and pick Metro over solo car (−**${metroSavedG} g CO2**).${staleCaveat}`,
     location: `${snapshot.location.city}, ${snapshot.location.region}, ${snapshot.location.country}`,
     air_quality: {
       scale: snapshot.location.isIndia ? 'Indian CPCB National AQI' : 'US EPA AQI',
@@ -133,11 +202,11 @@ export async function runEnvironmentalAIAgent(params: {
       pm25: snapshot.pollutants.pm25,
       pm10: snapshot.pollutants.pm10,
       dominant_pollutant: snapshot.indianAqi.dominantPollutant,
-      observed_or_forecast:
-        snapshot.sources[0]?.status === 'live'
-          ? 'Live Observed & CAMS Ensemble Forecast'
-          : 'Calibrated Reference Station Baseline',
+      observed_or_forecast: `${snapshot.verification.label} (${snapshot.verification.sourceName})`,
     },
+    confidence,
+    confidence_reason: confidenceReason,
+    citations,
     data_sources: snapshot.sources.map((s) => `${s.name} (${s.status})`),
     data_freshness: snapshot.dataFreshness,
     risk_explanation: `${snapshot.indianAqi.statusLabel}. ${snapshot.indianAqi.healthAdvisory.generalPublic} ${snapshot.indianAqi.healthAdvisory.sensitiveGroups}`,
@@ -251,6 +320,8 @@ export async function runEnvironmentalAIAgent(params: {
 
   const contextPayload = JSON.stringify({
     location: snapshot.location,
+    verification: snapshot.verification,
+    citations,
     indianAqi: snapshot.indianAqi,
     usAqi: snapshot.usAqi,
     pollutants: snapshot.pollutants,

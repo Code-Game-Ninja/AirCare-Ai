@@ -1,4 +1,4 @@
-import { AQICategory, AQIResult, PollutantReadings, PollutantSubIndices } from '@/types';
+import { AQICategory, AQIResult, PollutantReadings, PollutantSubIndices, VerificationStatus } from '@/types';
 
 interface Breakpoint {
   cLow: number;
@@ -294,9 +294,59 @@ export function normalizePollutantPayload(raw: {
   };
 }
 
+/**
+ * Inverts a US EPA individual pollutant sub-index (as returned by WAQI `feed.iaqi`)
+ * back into its approximate gravimetric concentration (µg/m³) via inverse breakpoint linear interpolation.
+ */
+export function invertUsEpaSubIndexToConcentration(
+  pollutant: 'pm25' | 'pm10',
+  iaqi: number
+): number {
+  const cleanIdx = Math.max(0, Math.min(500, Number(iaqi)));
+  const table = US_EPA_BREAKPOINTS[pollutant];
+  for (let i = 0; i < table.length; i++) {
+    const bp = table[i];
+    if (cleanIdx <= bp.iHigh || i === table.length - 1) {
+      const clampedIdx = Math.max(bp.iLow, Math.min(bp.iHigh, cleanIdx));
+      const ratio = (clampedIdx - bp.iLow) / Math.max(1, bp.iHigh - bp.iLow);
+      return Number((bp.cLow + ratio * (bp.cHigh - bp.cLow)).toFixed(1));
+    }
+  }
+  return Number(table[table.length - 1].cHigh.toFixed(1));
+}
+
+export function computeReadingAgeMinutes(isoTimestamp?: string, nowMs = Date.now()): number | null {
+  if (!isoTimestamp) return null;
+  const parsed = new Date(isoTimestamp).getTime();
+  if (!Number.isFinite(parsed)) return null;
+  return Math.max(0, Math.round((nowMs - parsed) / 60_000));
+}
+
+export function isWithinQuietHours(
+  quietStart?: string,
+  quietEnd?: string,
+  now = new Date()
+): boolean {
+  if (!quietStart || !quietEnd) return false;
+  const parseMins = (hhmm: string) => {
+    const m = hhmm.match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    return Number(m[1]) * 60 + Number(m[2]);
+  };
+  const s = parseMins(quietStart);
+  const e = parseMins(quietEnd);
+  if (s === null || e === null) return false;
+  const cur = now.getHours() * 60 + now.getMinutes();
+  if (s === e) return false;
+  if (s < e) return cur >= s && cur < e;
+  // Overnight quiet hours (e.g. 22:00 to 07:00)
+  return cur >= s || cur < e;
+}
+
 export interface Pm25ThresholdEvaluation {
   breached: boolean;
   shouldNotify: boolean;
+  blockedReason?: string;
   alertKey: string;
   severity: 'warning' | 'critical';
   title: string;
@@ -308,7 +358,8 @@ export interface Pm25ThresholdEvaluation {
 }
 
 /**
- * Pure deterministic evaluator for real-time PM2.5 threshold breaches and notification cooldown deduplication.
+ * Pure deterministic evaluator for real-time PM2.5 threshold breaches,
+ * verification gating (blocks demo/stale/unavailable data), quiet hours, and cooldown deduplication.
  * WHO 24-hour mean guideline for PM2.5 is 15 µg/m³.
  */
 export function evaluatePm25ThresholdBreach(params: {
@@ -316,6 +367,10 @@ export function evaluatePm25ThresholdBreach(params: {
   currentPm25: number | null | undefined;
   currentAqi?: number;
   thresholdPm25: number;
+  verificationStatus?: VerificationStatus;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
+  nowDate?: Date;
   lastAlertKey?: string | null;
   lastAlertTimestampMs?: number | null;
   nowMs?: number;
@@ -324,16 +379,14 @@ export function evaluatePm25ThresholdBreach(params: {
 }): Pm25ThresholdEvaluation {
   const safeThreshold = Math.max(10, Number(params.thresholdPm25 || 90));
   const rawPm25 = params.currentPm25;
-  const cleanPm25 =
-    rawPm25 !== null && rawPm25 !== undefined && !Number.isNaN(rawPm25) && rawPm25 >= 0
-      ? Number(rawPm25.toFixed(1))
-      : 0;
+  const hasReading = rawPm25 !== null && rawPm25 !== undefined && !Number.isNaN(rawPm25) && rawPm25 >= 0;
+  const cleanPm25 = hasReading ? Number(rawPm25.toFixed(1)) : 0;
 
-  const breached = cleanPm25 > safeThreshold;
+  const breached = hasReading && cleanPm25 > safeThreshold;
   const excessPm25 = breached ? Number((cleanPm25 - safeThreshold).toFixed(1)) : 0;
   const whoMultiple = Number((cleanPm25 / 15).toFixed(1));
   const severity: 'warning' | 'critical' = cleanPm25 >= 150 ? 'critical' : 'warning';
-  const cityClean = (params.city || 'New Delhi').trim();
+  const cityClean = (params.city || 'Unknown').trim();
   const alertKey = `pm25-breach:${cityClean.toLowerCase()}:${safeThreshold}`;
 
   const nowMs = params.nowMs ?? Date.now();
@@ -344,24 +397,52 @@ export function evaluatePm25ThresholdBreach(params: {
     typeof params.lastAlertTimestampMs === 'number' &&
     nowMs - params.lastAlertTimestampMs < cooldownMs;
 
-  const shouldNotify = breached && (Boolean(params.forceNotify) || !withinCooldown);
+  const status = params.verificationStatus;
+  const isUnverifiedStatus = status === 'unavailable' || status === 'demo' || status === 'stale';
+  const quietActive = isWithinQuietHours(
+    params.quietHoursStart,
+    params.quietHoursEnd,
+    params.nowDate ?? new Date(nowMs)
+  );
+
+  let blockedReason: string | undefined;
+  if (!hasReading) {
+    blockedReason = 'No verified PM2.5 measurement available.';
+  } else if (isUnverifiedStatus && !params.forceNotify) {
+    blockedReason = `Live alerts paused because current telemetry status is "${status}".`;
+  } else if (quietActive && !params.forceNotify) {
+    blockedReason = `Suppressed during configured quiet hours (${params.quietHoursStart}–${params.quietHoursEnd}).`;
+  } else if (withinCooldown && !params.forceNotify) {
+    blockedReason = 'Deduplicated within active notification cooldown window.';
+  }
+
+  const shouldNotify =
+    breached &&
+    (!isUnverifiedStatus || Boolean(params.forceNotify)) &&
+    (!quietActive || Boolean(params.forceNotify)) &&
+    (Boolean(params.forceNotify) || !withinCooldown);
 
   const aqiSuffix =
     typeof params.currentAqi === 'number' && params.currentAqi > 0
       ? ` (CPCB AQI ${Math.round(params.currentAqi)})`
       : '';
 
-  const title = breached
+  const title = !hasReading
+    ? `${cityClean}: Verified PM2.5 Data Unavailable`
+    : breached
     ? `${cityClean} PM2.5 Alert: ${cleanPm25} µg/m³ Exceeds ${safeThreshold} µg/m³ Threshold`
     : `${cityClean} PM2.5 Within Configured Limit (${cleanPm25} / ${safeThreshold} µg/m³)`;
 
-  const message = breached
+  const message = !hasReading
+    ? `Live alerts are withheld for ${cityClean} until verified air-quality telemetry is restored.`
+    : breached
     ? `Local fine particulate matter in ${cityClean} reached ${cleanPm25} µg/m³${aqiSuffix} (+${excessPm25} µg/m³ above your ${safeThreshold} µg/m³ limit, ${whoMultiple}× WHO 24h guideline). Seal windows and run True HEPA H13 filtration.`
     : `Current local PM2.5 in ${cityClean} is ${cleanPm25} µg/m³, below your ${safeThreshold} µg/m³ alert threshold.`;
 
   return {
     breached,
     shouldNotify,
+    blockedReason,
     alertKey,
     severity,
     title,

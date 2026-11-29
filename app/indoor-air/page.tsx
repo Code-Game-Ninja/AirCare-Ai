@@ -13,6 +13,7 @@ import {
   ArrowDown,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { RoomHepaPlannerCard } from '@/components/indoor/RoomHepaPlannerCard';
 import { useAirCare } from '@/components/layout/AirCareProvider';
 import { calculateRoomHepaRequirements } from '@/lib/calculations/emissions';
 import {
@@ -440,6 +441,12 @@ export default function IndoorAirPage() {
             </div>
           </div>
         </motion.section>
+
+        <RoomHepaPlannerCard
+          outdoorPm25={outdoorPm25}
+          currentAreaSqFt={areaSqFt}
+          currentCeilingFt={ceilingFt}
+        />
 
         {/* ====================================================================
             SECTION 4: BUDGET-TIERED INDOOR CLEAN-AIR SOLUTIONS

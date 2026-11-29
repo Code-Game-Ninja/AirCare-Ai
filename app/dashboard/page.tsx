@@ -38,6 +38,59 @@ export default function DashboardPage() {
 
   const activeAqi = aqiScale === 'IN_CPCB' ? snapshot?.indianAqi : snapshot?.usAqi;
   const secondaryAqi = aqiScale === 'IN_CPCB' ? snapshot?.usAqi : snapshot?.indianAqi;
+  const ver = snapshot?.verification;
+  const isUnavailable = ver?.status === 'unavailable' || snapshot?.location.resolved === false;
+
+  const badgeStyleMap: Record<string, string> = {
+    observed: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+    model_forecast: 'bg-sky-50 text-sky-900 border-sky-200',
+    stale: 'bg-amber-50 text-amber-900 border-amber-200',
+    demo: 'bg-violet-50 text-violet-900 border-violet-200',
+    unavailable: 'bg-rose-50 text-rose-900 border-rose-200',
+  };
+  const badgeCls = badgeStyleMap[ver?.status || 'model_forecast'] || badgeStyleMap.model_forecast;
+  const ageLabel =
+    ver?.ageMinutes === null || ver?.ageMinutes === undefined
+      ? ''
+      : ver.ageMinutes <= 1
+      ? '· just now'
+      : `· ${ver.ageMinutes}m ago`;
+
+  const todayActions = isUnavailable
+    ? [
+        {
+          title: '1. Telemetry Offline',
+          detail: ver?.reason || 'Air quality feeds could not verify this city right now.',
+        },
+        {
+          title: '2. Keep Precautions Active',
+          detail: 'Run indoor HEPA H13 filtration if local haze is visible outside.',
+        },
+        {
+          title: '3. Verify Nearby Station',
+          detail: 'Retry sync above or pick a monitored city to restore verified readings.',
+        },
+      ]
+    : [
+        {
+          title: (activeAqi?.aqi ?? 0) > 150 ? '1. Shift Exertion Indoors' : '1. Safe Window Check',
+          detail:
+            (activeAqi?.aqi ?? 0) > 150
+              ? `CPCB AQI is ${activeAqi?.aqi ?? '--'}. Avoid prolonged outdoor running/cycling (>150 lock).`
+              : `CPCB AQI is ${activeAqi?.aqi ?? '--'}. Light outdoor activity permissible away from main roads.`,
+        },
+        {
+          title: '2. Indoor Room Seal & HEPA',
+          detail: `Target >= ${(snapshot?.pollutants.pm25 ?? 0) > 120 ? 6 : 4.8} ACH True HEPA filtration; seal balcony drafts during peaks.`,
+        },
+        {
+          title: '3. Low-Exposure Transit',
+          detail:
+            (activeAqi?.aqi ?? 0) > 150
+              ? 'Use HVAC Metro or AC-recirculated carpool + N95 mask on station walks.'
+              : 'All commute modes safe; Metro minimizes both CO2 and roadside PM2.5 inhalation.',
+        },
+      ];
 
   const pollutants = [
     {
@@ -118,7 +171,7 @@ export default function DashboardPage() {
         {/* Main AQI Card with Atmospheric Sky Portal Accent */}
         <PixelCard className="lg:col-span-5 bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-7 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between text-xs text-slate-400 font-mono mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 font-mono mb-2">
               <div>
                 <span className="text-slate-700 font-semibold">
                   {snapshot?.location.city || activeCity}
@@ -127,51 +180,100 @@ export default function DashboardPage() {
                 <span>{snapshot?.location.region}</span>
               </div>
               <span className="tabular-nums">
-                ({snapshot?.location.lat ?? '28.61'}, {snapshot?.location.lon ?? '77.21'})
+                {snapshot?.location.resolved === false
+                  ? 'Location unverified'
+                  : `(${snapshot?.location.lat ?? '28.61'}, ${snapshot?.location.lon ?? '77.21'})`}
               </span>
             </div>
 
+            {ver && (
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeCls}`}
+                >
+                  <span>{ver.label}</span>
+                  {ageLabel && <span className="font-mono font-normal">{ageLabel}</span>}
+                </span>
+                <span className="text-[11px] text-slate-500 truncate max-w-[260px]" title={ver.sourceName}>
+                  {ver.sourceName}
+                </span>
+              </div>
+            )}
+
             <div className="rounded-2xl sky-portal-gradient p-5 text-white my-2">
-              <div className="flex items-baseline justify-between gap-4">
-                <div>
+              {isUnavailable ? (
+                <div className="py-2">
                   <div className="text-xs font-medium text-white/85">
                     {aqiScale === 'IN_CPCB' ? 'Indian CPCB National AQI' : 'US EPA Standard AQI'}
                   </div>
                   <div
-                    className="text-5xl font-light tabular-nums mt-1"
+                    className="text-3xl font-semibold mt-1"
                     style={{ fontFamily: 'var(--font-display), sans-serif' }}
                   >
-                    {loadingSnapshot && !snapshot ? (
-                      '...'
-                    ) : (
-                      <AnimatedNumber value={activeAqi?.aqi} />
-                    )}
+                    Data Unavailable
+                  </div>
+                  <p className="text-xs text-white/90 mt-2 leading-relaxed">
+                    {ver?.reason ||
+                      'Live air quality feeds did not respond or this location could not be verified. Live alerts are withheld.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="flex items-baseline justify-between gap-4">
+                  <div>
+                    <div className="text-xs font-medium text-white/85">
+                      {aqiScale === 'IN_CPCB' ? 'Indian CPCB National AQI' : 'US EPA Standard AQI'}
+                    </div>
+                    <div
+                      className="text-5xl font-light tabular-nums mt-1"
+                      style={{ fontFamily: 'var(--font-display), sans-serif' }}
+                    >
+                      {loadingSnapshot && !snapshot ? (
+                        '...'
+                      ) : (
+                        <AnimatedNumber value={activeAqi?.aqi} />
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div
+                      className="text-base font-semibold text-white"
+                      style={{ fontFamily: 'var(--font-display), sans-serif' }}
+                    >
+                      {activeAqi?.category || 'Loading'}
+                    </div>
+                    <div className="text-xs text-white/85">
+                      Dominant: {activeAqi?.dominantPollutant || 'PM2.5'}
+                    </div>
+                    <div className="text-[11px] text-white/90 mt-1.5 tabular-nums font-mono bg-white/15 px-2.5 py-0.5 rounded-full inline-block">
+                      {aqiScale === 'IN_CPCB' ? 'US EPA:' : 'CPCB:'}{' '}
+                      <strong>
+                        <AnimatedNumber value={secondaryAqi?.aqi} />
+                      </strong>{' '}
+                      ({secondaryAqi?.category})
+                    </div>
                   </div>
                 </div>
-                <div className="text-right">
-                  <div
-                    className="text-base font-semibold text-white"
-                    style={{ fontFamily: 'var(--font-display), sans-serif' }}
-                  >
-                    {activeAqi?.category || 'Loading'}
-                  </div>
-                  <div className="text-xs text-white/85">
-                    Dominant: {activeAqi?.dominantPollutant || 'PM2.5'}
-                  </div>
-                  <div className="text-[11px] text-white/90 mt-1.5 tabular-nums font-mono bg-white/15 px-2.5 py-0.5 rounded-full inline-block">
-                    {aqiScale === 'IN_CPCB' ? 'US EPA:' : 'CPCB:'}{' '}
-                    <strong>
-                      <AnimatedNumber value={secondaryAqi?.aqi} />
-                    </strong>{' '}
-                    ({secondaryAqi?.category})
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
 
             <p className="text-xs text-slate-500 mt-3">
-              {activeAqi?.statusLabel}
+              {isUnavailable
+                ? 'Live alerts and forecast substitutions are disabled until telemetry returns.'
+                : activeAqi?.statusLabel}
             </p>
+
+            {/* 3 Immediate Actions for Today (Accessible Before Sign-Up) */}
+            <div className="mt-4 pt-3 border-t border-slate-100 space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                3 Actions For Today
+              </div>
+              {todayActions.map((act) => (
+                <div key={act.title} className="text-xs bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                  <span className="font-semibold text-slate-900">{act.title}: </span>
+                  <span className="text-slate-600">{act.detail}</span>
+                </div>
+              ))}
+            </div>
 
             {/* 20-Segment Atmospheric AQI Capsule Gauge */}
             <div className="mt-5 pt-4 border-t border-slate-100">

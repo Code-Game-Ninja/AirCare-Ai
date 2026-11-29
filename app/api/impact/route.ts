@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAppStore } from '@/lib/database/store';
+import { getAppStore, incrementPilotMetric } from '@/lib/database/store';
 import {
   compareTransportationModes,
   EMISSION_FACTORS_G_PER_KM,
@@ -110,6 +110,7 @@ export async function POST(req: NextRequest) {
       const severity =
         body.severity === 'critical' || body.severity === 'info' ? body.severity : 'warning';
 
+      incrementPilotMetric('alertsDelivered', 1);
       const newAlert = {
         id: `al-${nowMs}`,
         type: 'level_change' as const,
@@ -119,9 +120,16 @@ export async function POST(req: NextRequest) {
           body.message || 'Ambient PM2.5 exceeded your configured notification threshold.'
         ),
         city,
-        aqiValue: Number(body.aqiValue || 240),
+        aqiValue: Number(body.aqiValue || 0),
         pm25Value,
         thresholdPm25,
+        source: String(body.source || 'Verified Telemetry Monitor'),
+        observedAt: String(body.observedAt || new Date(nowMs).toISOString()),
+        verificationStatus: body.verificationStatus || 'observed',
+        recommendedAction: String(
+          body.recommendedAction ||
+            'Seal windows and run True HEPA H13 filtration; wear an N95 mask outdoors.'
+        ),
         timestamp: new Date(nowMs).toISOString(),
         read: false,
         actionLabel: 'Inspect Dashboard',

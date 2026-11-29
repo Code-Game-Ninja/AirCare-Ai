@@ -50,6 +50,31 @@ export interface AdminActionLogEntry {
   timestamp: string;
 }
 
+export interface PilotMetricsState {
+  startedAt: string;
+  orchestrationsTotal: number;
+  freshResponses: number;
+  staleResponses: number;
+  unavailableResponses: number;
+  demoResponses: number;
+  cacheHits: number;
+  cityLookupsTotal: number;
+  cityLookupsResolved: number;
+  alertsDelivered: number;
+  alertsSuppressed: number;
+  planRegenerations: number;
+}
+
+export interface RegisteredAccountRecord {
+  id: string;
+  name: string;
+  email: string;
+  role: 'admin' | 'demo_admin' | 'moderator' | 'user' | 'commuter';
+  passwordHash: string;
+  city: string;
+  createdAt: string;
+}
+
 interface GlobalStoreState {
   profile: UserLifestyleProfile;
   routine: DailyRoutinePlan;
@@ -62,6 +87,10 @@ interface GlobalStoreState {
   requestLogs: APIRequestLogEntry[];
   userDirectory: DirectoryUserRecord[];
   adminActionLogs: AdminActionLogEntry[];
+  pilotMetrics: PilotMetricsState;
+  accounts: Record<string, RegisteredAccountRecord>;
+  userProfiles: Record<string, UserLifestyleProfile>;
+  userRoutines: Record<string, DailyRoutinePlan>;
 }
 
 const DEFAULT_PROFILE: UserLifestyleProfile = {
@@ -103,6 +132,31 @@ const DEFAULT_PROFILE: UserLifestyleProfile = {
       outdoorSchedule: 'Morning walk usually at 06:30 AM (needs smog rescheduling)',
     },
   ],
+  savedPlaces: [
+    { id: 'place-home', label: 'Home', city: 'New Delhi', thresholdPm25: 90, usualTime: '06:30 AM' },
+    { id: 'place-school', label: 'School', city: 'New Delhi', thresholdPm25: 75, usualTime: '07:30 AM' },
+    { id: 'place-work', label: 'Work', city: 'Gurugram', thresholdPm25: 90, usualTime: '09:00 AM' },
+  ],
+  indoorRooms: [
+    {
+      id: 'room-master',
+      roomName: 'Master Bedroom',
+      areaSqFt: 240,
+      ceilingHeightFt: 10,
+      targetAch: 5.5,
+      requiredCadrM3h: 374,
+      filterReminderDate: new Date(Date.now() + 75 * 86400_000).toISOString().slice(0, 10),
+    },
+    {
+      id: 'room-kids',
+      roomName: 'Kids Study & Bedroom',
+      areaSqFt: 180,
+      ceilingHeightFt: 10,
+      targetAch: 6.0,
+      requiredCadrM3h: 306,
+      filterReminderDate: new Date(Date.now() + 45 * 86400_000).toISOString().slice(0, 10),
+    },
+  ],
   notificationPrefs: {
     severeSmogAlerts: true,
     forecastDeterioration: true,
@@ -111,7 +165,10 @@ const DEFAULT_PROFILE: UserLifestyleProfile = {
     thresholdAqi: 200,
     thresholdPm25: 90,
     desktopNotificationsEnabled: true,
-    pollingIntervalSeconds: 30,
+    pollingIntervalSeconds: 60,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '07:00',
+    backgroundPushOptIn: false,
   },
   updatedAt: new Date().toISOString(),
 };
@@ -625,37 +682,26 @@ export function getAppStore(): GlobalStoreState {
       alerts: DEFAULT_ALERTS,
       connectors: buildInitialConnectors(),
       discoveredCandidates: discoverEnvironmentalAPIsForRequirement('all'),
-      requestLogs: [
-        {
-          id: 'log-1',
-          connectorId: 'open-meteo-aq',
-          endpoint: '/v1/air-quality?lat=28.6139&lon=77.209',
-          status: 200,
-          latencyMs: 112,
-          cached: false,
-          timestamp: new Date(Date.now() - 120_000).toISOString(),
-        },
-        {
-          id: 'log-2',
-          connectorId: 'open-meteo-weather',
-          endpoint: '/v1/forecast?lat=28.6139&lon=77.209',
-          status: 200,
-          latencyMs: 94,
-          cached: false,
-          timestamp: new Date(Date.now() - 118_000).toISOString(),
-        },
-        {
-          id: 'log-3',
-          connectorId: 'cpcb-spcb-network',
-          endpoint: '/stations/delhi-ncr',
-          status: 200,
-          latencyMs: 18,
-          cached: true,
-          timestamp: new Date(Date.now() - 115_000).toISOString(),
-        },
-      ],
+      requestLogs: [],
       userDirectory: DEFAULT_USER_DIRECTORY,
       adminActionLogs: DEFAULT_ADMIN_ACTION_LOGS,
+      pilotMetrics: {
+        startedAt: new Date().toISOString(),
+        orchestrationsTotal: 0,
+        freshResponses: 0,
+        staleResponses: 0,
+        unavailableResponses: 0,
+        demoResponses: 0,
+        cacheHits: 0,
+        cityLookupsTotal: 0,
+        cityLookupsResolved: 0,
+        alertsDelivered: 0,
+        alertsSuppressed: 0,
+        planRegenerations: 0,
+      },
+      accounts: {},
+      userProfiles: {},
+      userRoutines: {},
     };
   }
   if (!globalForStore.__aircareStore.userDirectory) {
@@ -664,7 +710,37 @@ export function getAppStore(): GlobalStoreState {
   if (!globalForStore.__aircareStore.adminActionLogs) {
     globalForStore.__aircareStore.adminActionLogs = DEFAULT_ADMIN_ACTION_LOGS;
   }
+  if (!globalForStore.__aircareStore.pilotMetrics) {
+    globalForStore.__aircareStore.pilotMetrics = {
+      startedAt: new Date().toISOString(),
+      orchestrationsTotal: 0,
+      freshResponses: 0,
+      staleResponses: 0,
+      unavailableResponses: 0,
+      demoResponses: 0,
+      cacheHits: 0,
+      cityLookupsTotal: 0,
+      cityLookupsResolved: 0,
+      alertsDelivered: 0,
+      alertsSuppressed: 0,
+      planRegenerations: 0,
+    };
+  }
+  if (!globalForStore.__aircareStore.accounts) {
+    globalForStore.__aircareStore.accounts = {};
+  }
+  if (!globalForStore.__aircareStore.userProfiles) {
+    globalForStore.__aircareStore.userProfiles = {};
+  }
+  if (!globalForStore.__aircareStore.userRoutines) {
+    globalForStore.__aircareStore.userRoutines = {};
+  }
   return globalForStore.__aircareStore;
+}
+
+export function incrementPilotMetric(key: keyof Omit<PilotMetricsState, 'startedAt'>, delta = 1) {
+  const store = getAppStore();
+  store.pilotMetrics[key] = (store.pilotMetrics[key] || 0) + delta;
 }
 
 export function logAPIRequestInStore(entry: Omit<APIRequestLogEntry, 'id' | 'timestamp'>) {

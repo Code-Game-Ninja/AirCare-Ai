@@ -19,25 +19,41 @@ export default function SignUpPage() {
   const [role, setRole] = useState<UserRole>('user');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim()) return;
+    if (!name.trim() || !email.trim() || password.length < 6) {
+      setAuthError('Please enter name, valid email, and a password of at least 6 characters.');
+      return;
+    }
     setSubmitting(true);
+    setAuthError(null);
     try {
-      await fetch('/api/profile', {
-        method: 'PUT',
+      const res = await fetch('/api/auth', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          type: 'register_user',
-          user: { name: name.trim(), email: email.trim(), city: city.trim(), role },
+          action: 'signup',
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          city: city.trim(),
+          role,
         }),
       });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || 'Could not create account.');
+        return;
+      }
       signInDemoUser(role, { name: name.trim(), email: email.trim() });
       if (city.trim()) setActiveCity(city.trim());
       router.push(
         role === 'demo_admin' ? '/admin' : role === 'moderator' ? '/alerts' : '/dashboard'
       );
+    } catch {
+      setAuthError('Network error during account registration.');
     } finally {
       setSubmitting(false);
     }
@@ -164,13 +180,13 @@ export default function SignUpPage() {
               </div>
               <div>
                 <label htmlFor="su-pass" className="block font-semibold text-slate-700 mb-1">
-                  Password
+                  Password (min 6 chars)
                 </label>
                 <input
                   id="su-pass"
                   type="password"
                   required
-                  minLength={4}
+                  minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Create password"
@@ -209,6 +225,12 @@ export default function SignUpPage() {
                 <option value="demo_admin">Demo Admin — View-only Admin Console (no edit/delete)</option>
               </select>
             </div>
+
+            {authError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
+                {authError}
+              </div>
+            )}
 
             <button
               type="submit"

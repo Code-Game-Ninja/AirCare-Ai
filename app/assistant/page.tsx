@@ -311,6 +311,43 @@ export default function AssistantPage() {
                         </div>
                       )}
 
+                      {/* Explicit Confidence & Grounded Citations */}
+                      <div className="p-3 bg-white border border-slate-200 rounded-xl text-xs space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full font-semibold uppercase text-[10px] tracking-wider ${
+                              m.structured.confidence === 'high'
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : m.structured.confidence === 'moderate'
+                                  ? 'bg-sky-100 text-sky-900'
+                                  : 'bg-amber-100 text-amber-950'
+                            }`}
+                          >
+                            {m.structured.confidence || 'moderate'} Confidence
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-500">
+                            {m.structured.location} · {m.structured.data_freshness}
+                          </span>
+                        </div>
+                        {m.structured.confidence_reason && (
+                          <div className="text-[11px] text-slate-600 leading-relaxed">
+                            {m.structured.confidence_reason}
+                          </div>
+                        )}
+                        {m.structured.citations && m.structured.citations.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {m.structured.citations.map((cit, ci) => (
+                              <span
+                                key={`${cit}-${ci}`}
+                                className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px]"
+                              >
+                                {cit}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
                       {/* Collapsible Telemetry & Sources */}
                       <details className="p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-600">
                         <summary className="cursor-pointer font-medium text-slate-700 flex items-center gap-1.5 select-none">

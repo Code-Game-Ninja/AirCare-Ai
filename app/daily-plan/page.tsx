@@ -9,10 +9,13 @@ import {
   Plus,
   Clock,
   CalendarCheck,
+  MapPin,
+  AlertTriangle,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAirCare } from '@/components/layout/AirCareProvider';
 import { PixelCard } from '@/components/ui/PixelAnimations';
+import { SavedPlaceSchedule } from '@/types';
 
 export default function DailyPlanPage() {
   const {
@@ -23,6 +26,7 @@ export default function DailyPlanPage() {
     toggleRoutineTask,
     addRoutineTask,
     regenerateRoutineForCity,
+    updateProfile,
   } = useAirCare();
 
   const [newTime, setNewTime] = useState('04:00 PM');
@@ -30,6 +34,54 @@ export default function DailyPlanPage() {
   const [newCategory, setNewCategory] = useState('exercise');
   const [newRecommendation, setNewRecommendation] = useState('');
   const [regenerating, setRegenerating] = useState(false);
+  const [placesDraft, setPlacesDraft] = useState<SavedPlaceSchedule[]>(() =>
+    profile?.savedPlaces?.length
+      ? profile.savedPlaces
+      : [
+          {
+            id: 'place-home',
+            label: 'Home',
+            city: activeCity,
+            usualTime: '07:00 AM',
+            thresholdPm25: 90,
+          },
+          {
+            id: 'place-school',
+            label: 'School',
+            city: activeCity,
+            usualTime: '08:00 AM',
+            thresholdPm25: 75,
+          },
+          {
+            id: 'place-work',
+            label: 'Work',
+            city: activeCity,
+            usualTime: '09:30 AM',
+            thresholdPm25: 90,
+          },
+        ]
+  );
+  const [savingPlaces, setSavingPlaces] = useState(false);
+
+  const handlePlaceChange = (
+    index: number,
+    field: 'city' | 'usualTime',
+    value: string
+  ) => {
+    setPlacesDraft((prev) =>
+      prev.map((p, i) => (i === index ? { ...p, [field]: value } : p))
+    );
+  };
+
+  const handleSavePlacesAndAdapt = async () => {
+    setSavingPlaces(true);
+    try {
+      await updateProfile({ savedPlaces: placesDraft });
+      await regenerateRoutineForCity(activeCity);
+    } finally {
+      setSavingPlaces(false);
+    }
+  };
 
   const completedCount =
     routine?.activities.filter((a) => a.completed).length ?? 0;
@@ -90,31 +142,58 @@ export default function DailyPlanPage() {
             </p>
           </div>
 
-          <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-6 text-xs">
-              <div>
-                <span className="text-slate-500">Best Outdoor Window: </span>
-                <strong className="text-emerald-950 font-mono tabular-nums">
-                  {routine?.bestOutdoorWindow || '01:30 PM – 04:30 PM'}
-                </strong>
+          <div className="pt-4 border-t border-slate-200 space-y-3">
+            {routine?.hasSuitableWindow === false && (
+              <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <span>
+                  <strong>No suitable window today:</strong>{' '}
+                  {routine?.bestWindowNote ||
+                    'All verified forecast hours remain above AQI 150. Move aerobic activity indoors with True HEPA.'}
+                </span>
               </div>
-              <div>
-                <span className="text-slate-500">Ventilation Window: </span>
-                <strong className="text-emerald-950 font-mono tabular-nums">
-                  {routine?.bestVentilationWindow || '02:00 PM (30–40 mins)'}
-                </strong>
-              </div>
-            </div>
+            )}
 
-            <button
-              type="button"
-              onClick={handleRegenerate}
-              disabled={regenerating}
-              className="px-4 py-2 bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin' : ''}`} />
-              <span>Adapt Schedule to {activeCity} Forecast</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-6 text-xs">
+                <div>
+                  <span className="text-slate-500">Best Outdoor Window: </span>
+                  <strong
+                    className={`font-mono tabular-nums ${
+                      routine?.hasSuitableWindow === false
+                        ? 'text-amber-900'
+                        : 'text-emerald-950'
+                    }`}
+                  >
+                    {routine?.bestOutdoorWindow ||
+                      (snapshot?.verification?.status === 'unavailable'
+                        ? 'Unavailable'
+                        : 'Evaluating hourly curve...')}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">Ventilation Window: </span>
+                  <strong className="text-emerald-950 font-mono tabular-nums">
+                    {routine?.bestVentilationWindow || 'Evaluating forecast...'}
+                  </strong>
+                </div>
+              </div>
+              {routine?.bestWindowNote && routine?.hasSuitableWindow !== false && (
+                <div className="text-[11px] text-slate-600 w-full">
+                  {routine.bestWindowNote}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleRegenerate}
+                disabled={regenerating}
+                className="px-4 py-2 bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin' : ''}`} />
+                <span>Adapt Schedule to {activeCity} Forecast</span>
+              </button>
+            </div>
           </div>
         </PixelCard>
 
@@ -226,8 +305,65 @@ export default function DailyPlanPage() {
           ))}
         </div>
 
-        {/* Add Custom Schedule Block */}
-        <div className="lg:col-span-4">
+        {/* Right Column: Saved Places & Custom Schedule */}
+        <div className="lg:col-span-4 space-y-6">
+          <PixelCard className="bg-white border border-slate-200 rounded-xl p-6">
+            <div className="flex items-center gap-2 mb-1">
+              <MapPin className="w-4 h-4 text-emerald-800" />
+              <h2
+                className="text-base font-bold text-slate-900"
+                style={{ fontFamily: 'var(--font-display), sans-serif' }}
+              >
+                Saved Places Schedule
+              </h2>
+            </div>
+            <p className="text-xs text-slate-500 mb-4">
+              Configure Home, School, and Work timing so forecast adaptation protects real transition hours.
+            </p>
+            <div className="space-y-3 text-xs">
+              {placesDraft.map((place, idx) => (
+                <div
+                  key={place.id}
+                  className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2"
+                >
+                  <div className="font-semibold text-slate-900">{place.label}</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-slate-500 mb-0.5">
+                        City / Hub
+                      </label>
+                      <input
+                        type="text"
+                        value={place.city}
+                        onChange={(e) => handlePlaceChange(idx, 'city', e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-500 mb-0.5">
+                        Usual Window
+                      </label>
+                      <input
+                        type="text"
+                        value={place.usualTime}
+                        onChange={(e) => handlePlaceChange(idx, 'usualTime', e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded text-slate-900 font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={handleSavePlacesAndAdapt}
+                disabled={savingPlaces}
+                className="w-full py-2.5 px-4 bg-slate-950 hover:bg-slate-800 text-white font-semibold rounded-lg transition-colors"
+              >
+                {savingPlaces ? 'Adapting Forecast Schedule...' : 'Save Places & Adapt Plan'}
+              </button>
+            </div>
+          </PixelCard>
+
           <PixelCard className="bg-white border border-slate-200 rounded-xl p-6 sticky top-24">
             <h2
               className="text-base font-bold text-slate-900 mb-1"

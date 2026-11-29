@@ -10,10 +10,15 @@ import {
   Sliders,
   Radio,
   ShieldAlert,
+  Clock,
+  MapPin,
+  Send,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAirCare } from '@/components/layout/AirCareProvider';
 import { PixelCard, PixelSection } from '@/components/ui/PixelAnimations';
+import { isWithinQuietHours } from '@/lib/calculations/aqi';
+import { SavedPlaceSchedule } from '@/types';
 
 export default function AlertsPage() {
   const {
@@ -31,6 +36,80 @@ export default function AlertsPage() {
     lastDesktopNotification,
     triggerRealtimePm25Check,
   } = useAirCare();
+
+  const [quietHoursStart, setQuietHoursStart] = useState(
+    profile?.notificationPrefs.quietHoursStart ?? '22:00'
+  );
+  const [quietHoursEnd, setQuietHoursEnd] = useState(
+    profile?.notificationPrefs.quietHoursEnd ?? '07:00'
+  );
+  const [backgroundPushOptIn, setBackgroundPushOptIn] = useState(
+    profile?.notificationPrefs.backgroundPushOptIn ?? false
+  );
+  const [swRegistrationNote, setSwRegistrationNote] = useState<string | null>(null);
+  const [placeThresholds, setPlaceThresholds] = useState<SavedPlaceSchedule[]>(
+    () =>
+      profile?.savedPlaces ?? [
+        {
+          id: 'place-home',
+          label: 'Home',
+          city: activeCity,
+          usualTime: '07:00 AM',
+          thresholdPm25: 90,
+        },
+        {
+          id: 'place-school',
+          label: 'School',
+          city: activeCity,
+          usualTime: '08:00 AM',
+          thresholdPm25: 75,
+        },
+        {
+          id: 'place-work',
+          label: 'Work',
+          city: activeCity,
+          usualTime: '09:30 AM',
+          thresholdPm25: 90,
+        },
+      ]
+  );
+
+  const verificationStatus = snapshot?.verification?.status ?? 'unavailable';
+  const canSendLiveAlerts = snapshot?.verification?.canTriggerLiveAlerts ?? false;
+  const inQuietHoursNow = isWithinQuietHours(quietHoursStart, quietHoursEnd, new Date());
+
+  const handleEnableBackgroundSw = async () => {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+      setSwRegistrationNote('Service Worker push is unsupported in this browser.');
+      return;
+    }
+    try {
+      await navigator.serviceWorker.register('/sw.js');
+      if (notificationPermission !== 'granted') {
+        await requestDesktopNotificationPermission();
+      }
+      setBackgroundPushOptIn(true);
+      await updateProfile({
+        notificationPrefs: {
+          ...(profile?.notificationPrefs ?? {
+            severeSmogAlerts: true,
+            forecastDeterioration: true,
+            routineReminders: true,
+            communityChallenges: true,
+            thresholdAqi: 200,
+            thresholdPm25: 90,
+            desktopNotificationsEnabled: true,
+            pollingIntervalSeconds: 30,
+          }),
+          backgroundPushOptIn: true,
+          desktopNotificationsEnabled: true,
+        },
+      });
+      setSwRegistrationNote('Service Worker (/sw.js) registered for background delivery.');
+    } catch {
+      setSwRegistrationNote('Could not register Service Worker in this environment.');
+    }
+  };
 
   const [thresholdPm25Override, setThresholdPm25] = useState<number | null>(null);
   const [thresholdAqiOverride, setThresholdAqi] = useState<number | null>(null);
@@ -81,7 +160,11 @@ export default function AlertsPage() {
         thresholdPm25,
         desktopNotificationsEnabled,
         pollingIntervalSeconds,
+        quietHoursStart,
+        quietHoursEnd,
+        backgroundPushOptIn,
       },
+      savedPlaces: placeThresholds,
     });
     setSavedBanner(true);
     setTimeout(() => setSavedBanner(false), 3000);
@@ -153,6 +236,27 @@ export default function AlertsPage() {
                     (Configured Desktop Push Threshold: {thresholdPm25} µg/m³)
                   </span>
                 </h2>
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full font-semibold ${
+                      canSendLiveAlerts
+                        ? 'bg-emerald-100 text-emerald-900'
+                        : 'bg-amber-100 text-amber-950'
+                    }`}
+                  >
+                    {canSendLiveAlerts
+                      ? `Verified Live Alerts (${verificationStatus})`
+                      : `Auto-Alerts Paused (${verificationStatus} telemetry)`}
+                  </span>
+                  {inQuietHoursNow && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono">
+                      Quiet Hours Active ({quietHoursStart}–{quietHoursEnd})
+                    </span>
+                  )}
+                  {swRegistrationNote && (
+                    <span className="text-emerald-800 font-medium">{swRegistrationNote}</span>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
@@ -178,12 +282,20 @@ export default function AlertsPage() {
                   disabled={testingPush}
                   className="px-4 py-2 text-xs font-semibold rounded-full bg-emerald-900 hover:bg-emerald-800 text-white transition-colors flex items-center gap-1.5"
                 >
-                  <BellRing className="w-3.5 h-3.5" />
+                  <Send className="w-3.5 h-3.5" />
                   <span>
                     {testingPush
-                      ? 'Evaluating Live PM2.5...'
-                      : 'Evaluate & Push PM2.5 Notification Now'}
+                      ? 'Testing Delivery...'
+                      : 'Test Delivery Now'}
                   </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleEnableBackgroundSw()}
+                  className="px-3.5 py-2 text-xs font-semibold rounded-full bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 transition-colors"
+                >
+                  {backgroundPushOptIn ? 'Background SW Active' : 'Enable Background Push (SW)'}
                 </button>
 
                 <button
@@ -260,7 +372,28 @@ export default function AlertsPage() {
                 </div>
 
                 <h3 className="text-base font-bold text-slate-900 mb-1.5">{alert.title}</h3>
-                <p className="text-sm text-slate-600 leading-relaxed mb-4">{alert.message}</p>
+                <p className="text-sm text-slate-600 leading-relaxed mb-3">{alert.message}</p>
+
+                {(alert.source || alert.observedAt || alert.recommendedAction) && (
+                  <div className="mb-3 p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-[11px] text-slate-700 space-y-1">
+                    <div className="flex flex-wrap gap-3 font-mono text-slate-500">
+                      {alert.source && <span>Source: {alert.source}</span>}
+                      {alert.observedAt && (
+                        <span>
+                          Observed: {new Date(alert.observedAt).toLocaleString()}
+                        </span>
+                      )}
+                      {alert.verificationStatus && (
+                        <span className="uppercase">{alert.verificationStatus}</span>
+                      )}
+                    </div>
+                    {alert.recommendedAction && (
+                      <div className="font-medium text-emerald-950">
+                        Recommended Action: {alert.recommendedAction}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200/60 text-xs">
                   {alert.actionHref ? (
@@ -375,6 +508,81 @@ export default function AlertsPage() {
                     <option value={30}>Every 30 seconds (Balanced Real-Time)</option>
                     <option value={60}>Every 60 seconds (Battery Saver)</option>
                   </select>
+                </div>
+
+                {/* Quiet Hours */}
+                <div className="pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-800 mb-2">
+                    <Clock className="w-3.5 h-3.5 text-emerald-800" />
+                    <span>Quiet Hours (Auto-Notifications Suppressed)</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="quiet-start" className="block text-[11px] text-slate-500 mb-0.5">
+                        Start (24h)
+                      </label>
+                      <input
+                        id="quiet-start"
+                        type="time"
+                        value={quietHoursStart}
+                        onChange={(e) => setQuietHoursStart(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="quiet-end" className="block text-[11px] text-slate-500 mb-0.5">
+                        End (24h)
+                      </label>
+                      <input
+                        id="quiet-end"
+                        type="time"
+                        value={quietHoursEnd}
+                        onChange={(e) => setQuietHoursEnd(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Saved Places PM2.5 Thresholds */}
+                <div className="pt-2 border-t border-slate-100 space-y-2">
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-800" />
+                    <span>Saved Places Alert Thresholds</span>
+                  </div>
+                  {placeThresholds.map((pl, idx) => (
+                    <div
+                      key={pl.id}
+                      className="flex items-center justify-between gap-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200/70"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 truncate">
+                          {pl.label} ({pl.city})
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono">{pl.usualTime}</div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <input
+                          type="number"
+                          min={15}
+                          max={300}
+                          step={5}
+                          aria-label={`${pl.label} PM2.5 threshold`}
+                          value={pl.thresholdPm25 ?? 90}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setPlaceThresholds((prev) =>
+                              prev.map((p, i) =>
+                                i === idx ? { ...p, thresholdPm25: val } : p
+                              )
+                            );
+                          }}
+                          className="w-16 px-2 py-1 rounded border border-slate-200 bg-white font-mono text-right text-slate-900"
+                        />
+                        <span className="text-[11px] text-slate-500">µg/m³</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 <label className="flex items-start gap-2.5 pt-2 cursor-pointer">
