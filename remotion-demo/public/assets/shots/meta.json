@@ -1,18 +1,19 @@
 {
+  "landingHeight": 4335,
   "loginBtnBox": {
     "x": 989,
-    "y": 275
+    "y": 402
+  },
+  "dashAqiPoint": {
+    "x": 229,
+    "y": 158
   },
   "aiBtnBox": {
-    "x": 562,
-    "y": 265
+    "x": 406,
+    "y": 311
   },
   "mapBtnBox": {
-    "x": 385,
-    "y": 239
-  },
-  "dashMeta": {
-    "aqi": 335,
-    "pm25": 60
+    "x": 543,
+    "y": 90
   }
 }

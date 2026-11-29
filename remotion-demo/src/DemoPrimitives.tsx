@@ -118,11 +118,20 @@ export const Cursor: React.FC<{
   dur: number;
   clickAt: number;
   visibleFrom?: number;
-}> = ({ from, to, startFrame, dur, clickAt, visibleFrom = 0 }) => {
+  fadeOutAt?: number;
+}> = ({ from, to, startFrame, dur, clickAt, visibleFrom = 0, fadeOutAt }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
   if (frame < visibleFrom) return null;
+  if (fadeOutAt !== undefined && frame > fadeOutAt + 14) return null;
+
+  const enterOp = tween(frame, { start: Math.max(0, startFrame - 4), duration: 8, ease: 'power2Out' });
+  const exitOp =
+    fadeOutAt !== undefined
+      ? tween(frame, { start: fadeOutAt, duration: 12, from: 1, to: 0, ease: 'power2In' })
+      : 1;
+  const cursorOp = enterOp * exitOp;
 
   const t = interpolate(frame, [startFrame, startFrame + dur], [0, 1], {
     extrapolateLeft: 'clamp',
@@ -146,7 +155,7 @@ export const Cursor: React.FC<{
   const press = since >= 0 && since < 6 ? 0.86 : 1;
 
   return (
-    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 40 }}>
+    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 40, opacity: cursorOp }}>
       {showRipple && (
         <>
           <div
@@ -297,19 +306,19 @@ export const LowerThirdCallout: React.FC<{
     <div
       style={{
         position: 'absolute',
-        left: 72,
-        bottom: 62,
+        left: 84,
+        bottom: 28,
         zIndex: 60,
         opacity: p,
         transform: `translateY(${(1 - enterP) * 24}px)`,
         display: 'flex',
         alignItems: 'center',
         gap: 14,
-        background: 'rgba(9, 14, 26, 0.88)',
+        background: 'rgba(9, 14, 26, 0.90)',
         backdropFilter: 'blur(16px)',
         border: '1px solid rgba(255,255,255,0.16)',
         borderRadius: 999,
-        padding: '12px 26px 12px 16px',
+        padding: '10px 24px 10px 14px',
         boxShadow: '0 20px 50px rgba(0, 0, 0, 0.38)',
       }}
     >

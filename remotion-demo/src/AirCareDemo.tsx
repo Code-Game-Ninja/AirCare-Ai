@@ -41,24 +41,24 @@ export const AirCareDemoSchema = z.object({
 
 export type AirCareDemoProps = z.infer<typeof AirCareDemoSchema>;
 
-const FRAME_W = 1520;
-const FRAME_H = 950;
-const SHOT_SCALE = FRAME_W / 1280; // 1.1875 from 1280x800 viewport
+const FRAME_W = 1440;
+const FRAME_H = 900;
+const SHOT_SCALE = FRAME_W / 1280; // 1.125 from 1280x800 viewport
 
-const CAPTIONS: Array<{ text: string; in: number; out: number }> = [
+const getCaptions = (observedAqi: number): Array<{ text: string; in: number; out: number }> => [
   { text: 'AirCare AI — Live Environmental & Winter Smog Intelligence', in: 18, out: 112 },
   { text: 'Full-site tour: CPCB AQI, HEPA CADR & Safe Transit', in: 132, out: 438 },
   { text: '1-Click Direct Login across 5 distinct user roles', in: 462, out: 590 },
-  { text: 'Auto GPS detects Raisina Hill, New Delhi (CPCB AQI 303)', in: 612, out: 770 },
+  { text: `Auto GPS detects Raisina Hill, New Delhi (CPCB AQI ${observedAqi})`, in: 612, out: 770 },
   { text: 'Gemini 2.5 Flash delivers concise, live-grounded advice', in: 792, out: 980 },
   { text: 'Room HEPA sizing & smog-locked low-CO2 commuting', in: 1002, out: 1160 },
   { text: 'Live WAQI/OpenAQ stations & View-Only Demo Admin governance', in: 1182, out: 1340 },
   { text: '7/7 live connectors, 26 routes & production SEO ready', in: 1365, out: 1640 },
 ];
 
-const CaptionPill: React.FC = () => {
+const CaptionPill: React.FC<{ observedAqi: number }> = ({ observedAqi }) => {
   const frame = useCurrentFrame();
-  const active = CAPTIONS.find((c) => frame >= c.in && frame < c.out);
+  const active = getCaptions(observedAqi).find((c) => frame >= c.in && frame < c.out);
   if (!active) return null;
 
   const inP = tween(frame, { start: active.in, duration: 10, ease: 'power3Out' });
@@ -249,8 +249,8 @@ const ActScrollTour: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
   const enterX = tween(frame, { start: 0, duration: 14, from: 1920, to: 0, ease: 'power3Out' });
   const exitWhip = tween(frame, { start: 316, duration: 14, from: 0, to: -1920, ease: 'power3InOut' });
 
-  // Full landing PNG is 2560x8670 -> at width 1520, height is 5148px. Viewport is 950px -> max scroll = 4198px.
-  const maxScroll = 4198;
+  // Full landing PNG is 2560x8670 -> at width 1440, height is 4877px. Viewport is 900px -> max scroll = 3977px.
+  const maxScroll = 3977;
   const scrollY = interpolate(
     frame,
     [16, 85, 115, 185, 215, 285, 314],
@@ -272,8 +272,8 @@ const ActScrollTour: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          paddingTop: 44,
-          transform: 'scale(0.96)',
+          paddingTop: 12,
+          transform: 'scale(0.95)',
         }}
       >
         <BrowserFrame url={`https://${siteUrl}`} width={FRAME_W} height={FRAME_H} badge="FULL SITE">
@@ -281,7 +281,7 @@ const ActScrollTour: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
             src={staticFile('assets/shots/02-landing-full.png')}
             style={{
               width: FRAME_W,
-              height: 5148,
+              height: 4877,
               transform: `translateY(${-scrollY}px)`,
               willChange: 'transform',
             }}
@@ -302,20 +302,20 @@ const ActScrollTour: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
 const ActLoginStep: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
   const frame = useCurrentFrame(); // 0..150
   const enterX = tween(frame, { start: 0, duration: 14, from: 1920, to: 0, ease: 'power3Out' });
-  const zoomOut = tween(frame, { start: 136, duration: 14, from: 1, to: 1.15, ease: 'power2In' });
+  const zoomOut = tween(frame, { start: 136, duration: 14, from: 1, to: 1.12, ease: 'power2In' });
   const fadeOut = tween(frame, { start: 136, duration: 14, from: 1, to: 0, ease: 'power2In' });
 
-  const target = { x: Math.round(989 * SHOT_SCALE), y: Math.round(275 * SHOT_SCALE) };
+  const target = { x: Math.round(989 * SHOT_SCALE), y: Math.round(402 * SHOT_SCALE) };
 
   return (
     <AbsoluteFill style={{ transform: `translateX(${enterX}px) scale(${zoomOut})`, opacity: fadeOut }}>
       <AnimatedBackdrop />
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 44, transform: 'scale(0.96)' }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 12, transform: 'scale(0.95)' }}>
         <BrowserFrame url={`https://${siteUrl}/login`} width={FRAME_W} height={FRAME_H} badge="5 ROLES">
-          <ZoomToRegion target={target} scale={1.72} inStart={58} inDur={26} outStart={124} outDur={14}>
+          <ZoomToRegion target={{ x: target.x - 140, y: target.y }} scale={1.58} inStart={58} inDur={26} outStart={124} outDur={14}>
             <Img src={staticFile('assets/shots/03-login.png')} style={{ width: FRAME_W, height: FRAME_H }} />
-            <Spotlight rect={{ x: target.x - 190, y: target.y - 68, w: 380, h: 136 }} startFrame={56} endFrame={126} />
-            <Cursor from={{ x: 480, y: 720 }} to={target} startFrame={16} dur={30} clickAt={52} />
+            <Spotlight rect={{ x: 966, y: 380, w: 304, h: 126 }} startFrame={56} endFrame={126} />
+            <Cursor from={{ x: 480, y: 700 }} to={target} startFrame={16} dur={30} clickAt={52} fadeOutAt={68} />
           </ZoomToRegion>
         </BrowserFrame>
       </div>
@@ -330,16 +330,18 @@ const ActDashboardStep: React.FC<AirCareDemoProps> = ({ siteUrl, observedAqi }) 
   const enterOp = tween(frame, { start: 0, duration: 12, from: 0, to: 1, ease: 'power2Out' });
   const exitWhip = tween(frame, { start: 166, duration: 14, from: 0, to: -1920, ease: 'power3InOut' });
 
-  const target = { x: 540, y: 420 };
+  const gpsTarget = { x: Math.round(543 * SHOT_SCALE), y: Math.round(90 * SHOT_SCALE) };
+  const zoomTarget = { x: 560, y: 440 };
 
   return (
     <AbsoluteFill style={{ transform: `translateX(${exitWhip}px) scale(${enterScale})`, opacity: enterOp }}>
       <AnimatedBackdrop />
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 44, transform: 'scale(0.96)' }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 12, transform: 'scale(0.95)' }}>
         <BrowserFrame url={`https://${siteUrl}/dashboard`} width={FRAME_W} height={FRAME_H} badge={`CPCB ${observedAqi}`}>
-          <ZoomToRegion target={target} scale={1.82} inStart={42} inDur={28} outStart={142} outDur={18}>
+          <ZoomToRegion target={zoomTarget} scale={1.48} inStart={50} inDur={26} outStart={144} outDur={18}>
             <Img src={staticFile('assets/shots/04-dashboard.png')} style={{ width: FRAME_W, height: FRAME_H }} />
-            <Spotlight rect={{ x: 345, y: 245, w: 410, h: 420 }} startFrame={42} endFrame={146} />
+            <Spotlight rect={{ x: 328, y: 215, w: 465, h: 525 }} startFrame={48} endFrame={148} />
+            <Cursor from={{ x: 820, y: 300 }} to={gpsTarget} startFrame={10} dur={20} clickAt={32} fadeOutAt={46} />
           </ZoomToRegion>
         </BrowserFrame>
       </div>
@@ -353,24 +355,24 @@ const ActAssistantStep: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
   const enterX = tween(frame, { start: 0, duration: 14, from: 1920, to: 0, ease: 'power3Out' });
   const exitX = tween(frame, { start: 196, duration: 14, from: 0, to: -1920, ease: 'power3InOut' });
 
-  const clickAt = 48;
+  const clickAt = 46;
   const isAfter = frame >= clickAt;
-  const target = { x: Math.round(562 * SHOT_SCALE), y: Math.round(265 * SHOT_SCALE) };
+  const target = { x: Math.round(406 * SHOT_SCALE), y: Math.round(311 * SHOT_SCALE) };
 
   return (
     <AbsoluteFill style={{ transform: `translateX(${enterX + exitX}px)` }}>
       <AnimatedBackdrop />
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 44, transform: 'scale(0.96)' }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 12, transform: 'scale(0.95)' }}>
         <BrowserFrame url={`https://${siteUrl}/assistant`} width={FRAME_W} height={FRAME_H} badge="GEMINI 2.5">
-          <ZoomToRegion target={{ x: 640, y: 540 }} scale={1.58} inStart={68} inDur={28} outStart={176} outDur={18}>
+          <ZoomToRegion target={{ x: 700, y: 635 }} scale={1.42} inStart={68} inDur={28} outStart={176} outDur={18}>
             <Img
               src={staticFile(isAfter ? 'assets/shots/06-assistant-after.png' : 'assets/shots/05-assistant-before.png')}
               style={{ width: FRAME_W, height: FRAME_H }}
             />
             {isAfter && (
-              <Spotlight rect={{ x: 350, y: 540, w: 660, h: 350 }} startFrame={66} endFrame={178} />
+              <Spotlight rect={{ x: 348, y: 438, w: 710, h: 435 }} startFrame={66} endFrame={178} />
             )}
-            <Cursor from={{ x: 340, y: 640 }} to={target} startFrame={14} dur={28} clickAt={clickAt} />
+            <Cursor from={{ x: 640, y: 620 }} to={target} startFrame={14} dur={26} clickAt={clickAt} fadeOutAt={62} />
           </ZoomToRegion>
         </BrowserFrame>
       </div>
@@ -384,13 +386,12 @@ const ActIndoorImpactStep: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
   const enterX = tween(frame, { start: 0, duration: 14, from: 1920, to: 0, ease: 'power3Out' });
   const exitX = tween(frame, { start: 166, duration: 14, from: 0, to: -1920, ease: 'power3InOut' });
 
-  // Switch cleanly from Indoor HEPA (0..90) to Transport & Impact (90..180) with subtle cross-slide
   const slideProgress = tween(frame, { start: 82, duration: 16, ease: 'power3InOut' });
 
   return (
     <AbsoluteFill style={{ transform: `translateX(${enterX + exitX}px)` }}>
       <AnimatedBackdrop />
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 44, transform: 'scale(0.96)' }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 12, transform: 'scale(0.95)' }}>
         <BrowserFrame
           url={`https://${siteUrl}${slideProgress < 0.5 ? '/indoor-air' : '/impact'}`}
           width={FRAME_W}
@@ -398,26 +399,19 @@ const ActIndoorImpactStep: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
           badge={slideProgress < 0.5 ? 'HEPA CADR' : 'CO2 + SAFETY'}
         >
           <div style={{ position: 'relative', width: FRAME_W, height: FRAME_H, overflow: 'hidden' }}>
-            <Img
-              src={staticFile('assets/shots/08-indoor-air.png')}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                width: FRAME_W,
-                height: FRAME_H,
-                transform: `translateX(${-slideProgress * FRAME_W}px)`,
-              }}
-            />
-            <Img
-              src={staticFile('assets/shots/09-impact.png')}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                width: FRAME_W,
-                height: FRAME_H,
-                transform: `translateX(${(1 - slideProgress) * FRAME_W}px)`,
-              }}
-            />
+            <div style={{ position: 'absolute', inset: 0, transform: `translateX(${-slideProgress * FRAME_W}px)` }}>
+              <ZoomToRegion target={{ x: 650, y: 495 }} scale={1.24} inStart={22} inDur={24} outStart={72} outDur={12}>
+                <Img src={staticFile('assets/shots/08-indoor-air.png')} style={{ width: FRAME_W, height: FRAME_H }} />
+                <Spotlight rect={{ x: 342, y: 185, w: 622, h: 645 }} startFrame={22} endFrame={74} />
+                <Cursor from={{ x: 960, y: 400 }} to={{ x: 495, y: 720 }} startFrame={12} dur={20} clickAt={36} fadeOutAt={54} />
+              </ZoomToRegion>
+            </div>
+            <div style={{ position: 'absolute', inset: 0, transform: `translateX(${(1 - slideProgress) * FRAME_W}px)` }}>
+              <ZoomToRegion target={{ x: 860, y: 440 }} scale={1.22} inStart={102} inDur={24} outStart={154} outDur={14}>
+                <Img src={staticFile('assets/shots/09-impact.png')} style={{ width: FRAME_W, height: FRAME_H }} />
+                <Spotlight rect={{ x: 342, y: 205, w: 1045, h: 525 }} startFrame={102} endFrame={156} />
+              </ZoomToRegion>
+            </div>
           </div>
         </BrowserFrame>
       </div>
@@ -430,16 +424,16 @@ const ActIndoorImpactStep: React.FC<AirCareDemoProps> = ({ siteUrl }) => {
 const ActMapAdminStep: React.FC<AirCareDemoProps> = ({ siteUrl, connectorsCount }) => {
   const frame = useCurrentFrame(); // 0..180
   const enterX = tween(frame, { start: 0, duration: 14, from: 1920, to: 0, ease: 'power3Out' });
-  const exitScale = tween(frame, { start: 166, duration: 14, from: 1, to: 1.12, ease: 'power2In' });
+  const exitScale = tween(frame, { start: 166, duration: 14, from: 1, to: 1.1, ease: 'power2In' });
   const exitOp = tween(frame, { start: 166, duration: 14, from: 1, to: 0, ease: 'power2In' });
 
   const slideToAdmin = tween(frame, { start: 78, duration: 16, ease: 'power3InOut' });
-  const mapTarget = { x: Math.round(385 * SHOT_SCALE), y: Math.round(239 * SHOT_SCALE) };
+  const mapTarget = { x: 433, y: 270 };
 
   return (
     <AbsoluteFill style={{ transform: `translateX(${enterX}px) scale(${exitScale})`, opacity: exitOp }}>
       <AnimatedBackdrop />
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 44, transform: 'scale(0.96)' }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 12, transform: 'scale(0.95)' }}>
         <BrowserFrame
           url={`https://${siteUrl}${slideToAdmin < 0.5 ? '/map' : '/admin'}`}
           width={FRAME_W}
@@ -448,13 +442,16 @@ const ActMapAdminStep: React.FC<AirCareDemoProps> = ({ siteUrl, connectorsCount 
         >
           <div style={{ position: 'relative', width: FRAME_W, height: FRAME_H, overflow: 'hidden' }}>
             <div style={{ position: 'absolute', inset: 0, transform: `translateX(${-slideToAdmin * FRAME_W}px)` }}>
-              <Img src={staticFile('assets/shots/10-map.png')} style={{ width: FRAME_W, height: FRAME_H }} />
-              <Cursor from={{ x: 760, y: 520 }} to={mapTarget} startFrame={10} dur={24} clickAt={38} />
+              <ZoomToRegion target={{ x: 880, y: 550 }} scale={1.24} inStart={38} inDur={22} outStart={70} outDur={10}>
+                <Img src={staticFile('assets/shots/10-map.png')} style={{ width: FRAME_W, height: FRAME_H }} />
+                <Spotlight rect={{ x: 1055, y: 400, w: 335, h: 465 }} startFrame={38} endFrame={72} />
+                <Cursor from={{ x: 760, y: 540 }} to={mapTarget} startFrame={10} dur={20} clickAt={32} fadeOutAt={48} />
+              </ZoomToRegion>
             </div>
             <div style={{ position: 'absolute', inset: 0, transform: `translateX(${(1 - slideToAdmin) * FRAME_W}px)` }}>
-              <ZoomToRegion target={{ x: 640, y: 310 }} scale={1.55} inStart={96} inDur={26}>
+              <ZoomToRegion target={{ x: 860, y: 325 }} scale={1.32} inStart={96} inDur={24}>
                 <Img src={staticFile('assets/shots/11-admin-demo.png')} style={{ width: FRAME_W, height: FRAME_H }} />
-                <Spotlight rect={{ x: 350, y: 175, w: 1120, h: 255 }} startFrame={98} endFrame={164} />
+                <Spotlight rect={{ x: 338, y: 175, w: 1054, h: 350 }} startFrame={98} endFrame={164} />
               </ZoomToRegion>
             </div>
           </div>
@@ -810,9 +807,10 @@ export const AirCareDemo: React.FC<AirCareDemoProps> = (props) => {
       </Sequence>
 
       {/* Global Title-Safe Captions */}
-      <CaptionPill />
+      <CaptionPill observedAqi={props.observedAqi} />
 
-      {/* Frame-Locked Synced SFX Track */}
+      {/* Subtle Ambient Bed + Frame-Locked Synced SFX Track */}
+      <Audio src={staticFile('assets/sfx/pad.wav')} volume={0.14} />
       <Sequence from={18} durationInFrames={20}>
         <Audio src={staticFile('assets/sfx/impact.wav')} volume={0.55} />
       </Sequence>
@@ -834,17 +832,23 @@ export const AirCareDemo: React.FC<AirCareDemoProps> = (props) => {
       <Sequence from={596} durationInFrames={18}>
         <Audio src={staticFile('assets/sfx/whoosh.wav')} volume={0.42} />
       </Sequence>
+      <Sequence from={632} durationInFrames={10}>
+        <Audio src={staticFile('assets/sfx/click.wav')} volume={0.62} />
+      </Sequence>
       <Sequence from={768} durationInFrames={18}>
         <Audio src={staticFile('assets/sfx/whoosh.wav')} volume={0.42} />
       </Sequence>
-      <Sequence from={828} durationInFrames={10}>
+      <Sequence from={826} durationInFrames={10}>
         <Audio src={staticFile('assets/sfx/click.wav')} volume={0.65} />
       </Sequence>
-      <Sequence from={842} durationInFrames={10}>
+      <Sequence from={840} durationInFrames={10}>
         <Audio src={staticFile('assets/sfx/pop.wav')} volume={0.45} />
       </Sequence>
       <Sequence from={978} durationInFrames={18}>
         <Audio src={staticFile('assets/sfx/whoosh.wav')} volume={0.42} />
+      </Sequence>
+      <Sequence from={1026} durationInFrames={10}>
+        <Audio src={staticFile('assets/sfx/click.wav')} volume={0.62} />
       </Sequence>
       <Sequence from={1075} durationInFrames={18}>
         <Audio src={staticFile('assets/sfx/whoosh.wav')} volume={0.38} />
@@ -852,7 +856,7 @@ export const AirCareDemo: React.FC<AirCareDemoProps> = (props) => {
       <Sequence from={1158} durationInFrames={18}>
         <Audio src={staticFile('assets/sfx/whoosh.wav')} volume={0.42} />
       </Sequence>
-      <Sequence from={1208} durationInFrames={10}>
+      <Sequence from={1202} durationInFrames={10}>
         <Audio src={staticFile('assets/sfx/click.wav')} volume={0.65} />
       </Sequence>
       <Sequence from={1368} durationInFrames={20}>
